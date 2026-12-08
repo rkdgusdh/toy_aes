@@ -5,6 +5,7 @@
 신경망은 NumPy로 직접 구현하며 딥러닝 라이브러리는 쓰지 않는다.
 
 - 계획: [docs/plan.md](docs/plan.md)
+- 실험 기록: [docs/experiments.md](docs/experiments.md)
 - `prepare.py`, `evaluate.py`, `baseline.py`는 원 과제 저장소의 파일을 그대로 가져왔다.
 
 ## 재현
@@ -14,6 +15,8 @@ pip install -r requirements.txt
 # AI Hub 「서술형 글쓰기 평가 데이터」를 받은 뒤 Training/Validation이 든 폴더를 지정
 python prepare.py --data "<다운로드 폴더>/3.개방데이터/1.데이터"
 python baseline.py
+python -m aes.features            # 손 특징 추출 -> cache/ (약 5분)
+python train_mlp.py --input feats+tfidf --separate
 ```
 
 데이터(`data/`)는 AI Hub 약관상 저장소에 올리지 않는다.
