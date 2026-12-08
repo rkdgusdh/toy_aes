@@ -16,7 +16,10 @@ pip install -r requirements.txt
 python prepare.py --data "<다운로드 폴더>/3.개방데이터/1.데이터"
 python baseline.py
 python -m aes.features            # 손 특징 추출 -> cache/ (약 5분)
-python train_mlp.py --input feats+tfidf --separate
+python -m aes.lm                   # 음절 LSTM 언어 모델 놀람 특징 -> cache/ (약 35분)
+python -m aes.word2vec --token morpheme && python -m aes.docvec   # word2vec 특징 (약 10분)
+python train_mlp.py --input feats+lm+w2v+tfidf --separate
+python train_lstm.py --extra feats+lm+tfidf   # (비교용) LSTM + 어텐션 결합 모델, 약 30분
 ```
 
 데이터(`data/`)는 AI Hub 약관상 저장소에 올리지 않는다.

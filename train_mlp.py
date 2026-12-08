@@ -2,6 +2,7 @@
 
     python train_mlp.py --input feats            # 손 특징만
     python train_mlp.py --input feats+tfidf      # 손 특징 + TF-IDF 300차원
+    python train_mlp.py --input feats+lm+tfidf   # + 언어 모델 놀람 특징 (python -m aes.lm 먼저)
     python train_mlp.py --input feats --separate # 특성마다 따로 학습 (기본은 두 특성을 함께)
 
 train으로 학습하고 val qwk로 조기 종료한다. 시드 여러 개의 예측을 평균한다.
@@ -23,9 +24,16 @@ from evaluate import TRAITS, score, score_subsets, table
 
 def build_inputs(kind, dfs, feats):
     mats = {s: [] for s in dfs}
+    blocks = []
     if "feats" in kind:
-        cols = [c for c in feats["train"].columns if c != "id"]
-        F = {s: feats[s].set_index("id").loc[dfs[s].id, cols].to_numpy(float) for s in dfs}
+        blocks.append(feats)
+    if "lm" in kind:
+        blocks.append({s: pd.read_pickle(f"cache/lm_feats_{s}.pkl") for s in dfs})
+    if "w2v" in kind:
+        blocks.append({s: pd.read_pickle(f"cache/w2v_feats_{s}.pkl") for s in dfs})
+    for block in blocks:
+        cols = [c for c in block["train"].columns if c != "id"]
+        F = {s: block[s].set_index("id").loc[dfs[s].id, cols].to_numpy(float) for s in dfs}
         med = np.nanmedian(F["train"], axis=0)
         for s in F:
             F[s] = np.where(np.isnan(F[s]), med, F[s])
@@ -76,7 +84,7 @@ def fit(X, Y, Xv, gold_v, traits, args, seed):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default="feats", choices=["feats", "tfidf", "feats+tfidf"])
+    ap.add_argument("--input", default="feats", choices=["feats", "tfidf", "feats+tfidf", "lm", "feats+lm", "feats+lm+tfidf", "w2v", "feats+lm+w2v+tfidf"])
     ap.add_argument("--separate", action="store_true")
     ap.add_argument("--hidden", type=int, nargs="+", default=[128, 64])
     ap.add_argument("--dropout", type=float, default=0.3)
