@@ -20,13 +20,25 @@ python -m aes.lm                   # 음절 LSTM 언어 모델 놀람 특징 -> 
 python -m aes.word2vec --token morpheme && python -m aes.docvec   # word2vec 특징 (약 10분)
 python train_mlp.py --input feats+lm+w2v+tfidf --separate
 python train_lstm.py --extra feats+lm+tfidf   # (비교용) LSTM + 어텐션 결합 모델, 약 30분
+
+# 최종 모델
+python train_mlp.py --input feats+lm+w2v+tfidf --separate --seeds 5
+python train_mlp.py --input feats+lm+w2v --separate --seeds 5
+python final.py
+python evaluate.py --pred runs/final_test.csv --gold data/test.jsonl --ci 1000
+
+# 분석
+python analysis/prompt_cv.py
+python analysis/paired_bootstrap.py --gold data/test.jsonl --a runs/tfidf_cut_test.csv --b runs/final_test.csv
 ```
 
 데이터(`data/`)는 AI Hub 약관상 저장소에 올리지 않는다.
 
-## 기준선 (test qwk, all / seen / unseen)
+## 결과 (test qwk, all / seen / unseen)
 
 | 모델 | `expression_2` | `content_2` |
 |---|---|---|
-| tfidf | 0.481 / 0.504 / 0.288 | 0.254 / 0.273 / 0.061 |
+| tfidf (기준선) | 0.481 / 0.504 / 0.288 | 0.254 / 0.273 / 0.061 |
+| tfidf + 반올림 경계 조정 | 0.589 / 0.605 / 0.450 | 0.368 / 0.391 / 0.141 |
+| **최종** (`final.py`) | **0.630** / 0.655 / 0.412 | **0.438** / 0.452 / 0.297 |
 | 채점자 간 (`human`) | 0.945 / 0.949 / 0.915 | 0.575 / 0.577 / 0.550 |
