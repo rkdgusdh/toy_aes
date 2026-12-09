@@ -53,6 +53,21 @@ def gaps(s_ids, pf, pr, space_id):
     return np.array(out_l), np.array(out_y, bool)
 
 
+def err_tokens(l, y, chars):
+    """양방향 모델이 강하게 어긋난다고 본 틈을 오류 토큰으로 (aes/errbag.py와 같은 꼴). chars: 공백 뺀 음절."""
+    toks = []
+    p = 1 / (1 + np.exp(-np.nan_to_num(l, nan=0.0)))
+    for i, (pp, yy) in enumerate(zip(p, y)):
+        if i + 1 >= len(chars):
+            break
+        a, b = chars[i], chars[i + 1]
+        if pp > 0.8 and not yy:
+            toks += [f"P{a}{b}", f"P{a}_", f"P_{b}", "P"]
+        elif pp < 0.2 and yy:
+            toks += [f"M{a}{b}", f"M{a}_", f"M_{b}", "M"]
+    return " ".join(toks)
+
+
 def feats(l, y):
     ok = ~np.isnan(l)
     l, y = l[ok], y[ok]
@@ -111,7 +126,12 @@ def main(cache=Path("cache")):
     for s in acc:
         allp[s] = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(*acc[s])]
     for s, pl in allp.items():
-        rows = [feats(*gaps(ids[s][i], pf, pr, space_id)) for i, (pf, pr) in enumerate(pl)]
+        rows, docs = [], []
+        for i, (pf, pr) in enumerate(pl):
+            l, y = gaps(ids[s][i], pf, pr, space_id)
+            rows.append(feats(l, y))
+            docs.append(err_tokens(l, y, [c for c in syl[s][i] if c != SPACE]))
+        pd.to_pickle(docs, cache / f"lmerrdocs_{s}.pkl")
         F = pd.DataFrame(rows).fillna(0)
         F.insert(0, "id", dfs[s].id.values)
         F.to_pickle(cache / f"lm_bi_feats_{s}.pkl")

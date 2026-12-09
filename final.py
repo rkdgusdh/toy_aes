@@ -14,8 +14,11 @@
     python -m aes.stack && python -m aes.relative
     python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf+stack+rel --separate --loss ce --seeds 5
     python train_mlp.py --input feats+lm+w2v+stackg --separate --seeds 5
-    python final.py          # v3 -> runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
-    python final.py --v1     # 이전 버전 (runs/final_v1_<분할>.csv), --v2도 같음
+    python -m aes.lm_bi && python -m aes.errbag   # 오류 종류 주머니 (lm_bi가 양방향 오류 토큰도 저장)
+    python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf+stack+berr+rel --separate --loss ce --seeds 5
+    python train_mlp.py --input feats+lm+w2v+stackg+errg --separate --seeds 5
+    python final.py          # v4 -> runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
+    python final.py --v3     # 이전 버전 (runs/final_v3_<분할>.csv), --v1, --v2도 같음
 """
 import json
 
@@ -55,13 +58,17 @@ VERSIONS = {
     #     처음 보는 지시문은 지시문 단위 교차 예측으로 만든 스태킹 특징(stackg)으로 학습한 모델
     "v3": ({t: "mlp_feats+lm+rev+bi+w2v+tfidf+stack+rel_sep_ce" for t in TRAITS},
            {t: "mlp_feats+lm+w2v+stackg_sep" for t in TRAITS}),
+    # v4: + 오류 종류 주머니 스태킹 (Kiwi 띄어쓰기 교정 + 양방향 언어 모델이 찾은 오류 틈 토큰의 희소 Ridge)
+    "v4": ({t: "mlp_feats+lm+rev+bi+w2v+tfidf+stack+berr+rel_sep_ce" for t in TRAITS},
+           {t: "mlp_feats+lm+w2v+stackg+errg_sep" for t in TRAITS}),
 }
+LATEST = "v4"
 
 
 def main():
     import sys
-    ver = next((a.lstrip("-") for a in sys.argv[1:] if a.lstrip("-") in VERSIONS), "v3")
-    tag = "final" if ver == "v3" else f"final_{ver}"
+    ver = next((a.lstrip("-") for a in sys.argv[1:] if a.lstrip("-") in VERSIONS), LATEST)
+    tag = "final" if ver == LATEST else f"final_{ver}"
     dfs = {s: pd.read_json(f"data/{s}.jsonl", lines=True) for s in ["train"] + SPLITS}
     seen_prompts = set(dfs["train"].prompt_id)
     cuts_log = {}

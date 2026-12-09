@@ -76,9 +76,10 @@ CONFIGS = {
     "MLP: 위 + 스태킹 + 상대": ("mlp", ["feats", "lm", "rev", "bi", "w2v", "tfidf", "stack", "rel"]),
     "MLP: 손 특징+LM+word2vec+상대": ("mlp", ["feats", "lm", "w2v", "rel"]),
     "MLP: 손 특징+LM+word2vec+스태킹": ("mlp", ["feats", "lm", "w2v", "stack"]),
+    "MLP: 손 특징+LM+word2vec+스태킹+오류주머니": ("mlp", ["feats", "lm", "w2v", "stack+err"]),
 }
 if "--only-new" in sys.argv:
-    CONFIGS = {k: v for k, v in CONFIGS.items() if "스태킹" in k or "상대" in k or "기준선" in k}
+    CONFIGS = {k: v for k, v in CONFIGS.items() if "오류주머니" in k or "기준선" in k}
 
 
 def main():
@@ -106,6 +107,18 @@ def main():
                     oof[b] = Ridge(alpha=2.0).fit(Ctr[a], y[a]).predict(Ctr[b])
                 st_tr.append(oof)
                 st_te.append(Ridge(alpha=2.0).fit(Ctr, y).predict(Cte))
+            if any("err" in b for _, bl in CONFIGS.values() for b in bl):
+                # 오류 종류 주머니도 겹 안에서 다시 (어법만)
+                docs = pd.read_pickle("cache/errdocs_train.pkl")
+                ve = TfidfVectorizer(token_pattern=r"\S+", lowercase=False, min_df=2, sublinear_tf=True)
+                Etr = ve.fit_transform([docs[i] for i in tr])
+                Ete = ve.transform([docs[i] for i in te])
+                y = dtr["expression_2"].to_numpy(float)
+                oof = np.zeros(len(dtr))
+                for a, b in GroupKFold(5).split(dtr, groups=dtr.prompt_id):
+                    oof[b] = Ridge(alpha=3.0).fit(Etr[a], y[a]).predict(Etr[b])
+                st_tr.append(oof)
+                st_te.append(Ridge(alpha=3.0).fit(Etr, y).predict(Ete))
             ST = standardize(np.stack(st_tr, 1), np.stack(st_te, 1))
         for name, (kind, blocks) in CONFIGS.items():
             for t in TRAITS:
@@ -113,8 +126,8 @@ def main():
                 if kind == "ridge":
                     p = Ridge(alpha=3.0).fit(Ttr, y).predict(Tte)
                 else:
-                    parts = [S if b == "tfidf" else ST if b == "stack" else standardize(block(b, dtr.id), block(b, dte.id))
-                             for b in blocks]
+                    parts = [S if b == "tfidf" else ST if b in ("stack", "stack+err") else
+                             standardize(block(b, dtr.id), block(b, dte.id)) for b in blocks]
                     Xtr = np.hstack([a for a, _ in parts])
                     Xte = np.hstack([b for _, b in parts])
                     p = fit_mlp(Xtr, y).predict(Xte)[:, 0]
