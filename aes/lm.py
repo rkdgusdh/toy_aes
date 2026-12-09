@@ -6,7 +6,8 @@
 학습에 쓴 글은 언어 모델이 외워서 놀람이 작게 나오므로, train은 2겹 교차 적합으로 계산한다
 (A 절반으로 학습한 모델이 B 절반을 채점, 반대도). val/test는 두 모델의 평균.
 
-    python -m aes.lm          # cache/lm_feats_<split>.pkl
+    python -m aes.lm             # cache/lm_feats_<split>.pkl
+    python -m aes.lm --reverse   # 역방향, cache/lm_rev_feats_<split>.pkl
 """
 import time
 from pathlib import Path
@@ -161,9 +162,12 @@ def lm_features(s):
     }
 
 
-def main(cache=Path("cache"), threshold=4.5, epochs=6):
+def main(cache=Path("cache"), threshold=4.5, epochs=6, reverse=False):
+    """reverse=True면 글을 뒤집어(오른쪽 -> 왼쪽) 학습한다 (7장의 입력 반전).
+    뒤 문맥을 보고 놀라는 역방향 모델은 "고발 할"처럼 뒤 음절을 봐야 드러나는 오류를 잡는다."""
+    tag = "lm_rev" if reverse else "lm"
     dfs = {s: pd.read_json(f"data/{s}.jsonl", lines=True) for s in ["train", "val", "test"]}
-    toks = {s: [[BOS] + syllables(t) for t in dfs[s].text] for s in dfs}
+    toks = {s: [[BOS] + (syllables(t)[::-1] if reverse else syllables(t)) for t in dfs[s].text] for s in dfs}
     from collections import Counter
     cnt = Counter(t for s in toks["train"] for t in s)
     itos = ["<pad>", "<unk>"] + sorted(w for w, c in cnt.items() if c >= 3)
@@ -180,7 +184,7 @@ def main(cache=Path("cache"), threshold=4.5, epochs=6):
     for k in range(2):
         tr = [seqs["train"][i] for i in np.where(good & (fold != k))[0]]
         print(f"fold {k}: LM 학습 {len(tr)}편")
-        mpath = cache / f"lm_fold{k}.npz"
+        mpath = cache / f"{tag}_fold{k}.npz"
         model = CharLM(len(vocab), seed=k)
         if mpath.exists():
             for p, (_, v) in zip(model.params, sorted(np.load(mpath).items(), key=lambda kv: int(kv[0].split("_")[1]))):
@@ -199,12 +203,15 @@ def main(cache=Path("cache"), threshold=4.5, epochs=6):
         feats[s] = [{k: (a[k] + b[k]) / 2 for k in a} for a, b in zip(*acc[s])]
     for s in feats:
         F = pd.DataFrame(feats[s])
+        if reverse:
+            F.columns = [c.replace("lm_", "lmr_") for c in F.columns]
         F.insert(0, "id", dfs[s].id.values)
-        F.to_pickle(cache / f"lm_feats_{s}.pkl")
+        F.to_pickle(cache / f"{tag}_feats_{s}.pkl")
         if s == "val":
             for c in F.columns[1:]:
                 print(f"  {c:18s} corr expr {np.corrcoef(F[c], dfs[s].expression_2)[0, 1]:+.3f}")
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(reverse="--reverse" in sys.argv)

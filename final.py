@@ -1,6 +1,8 @@
 """최종 예측 만들기.
 
-1. 기본 모델: MLP (손 특징 + 언어 모델 + word2vec + TF-IDF), 특성마다 따로, 시드 5개 평균
+1. 기본 모델: MLP, 특성마다 따로, 시드 5개 평균
+   - expression_2: 손 특징 + 정방향 LM + 역방향 LM + 양방향 띄어쓰기 + word2vec + TF-IDF (v2, 12/9 추가)
+   - content_2: 손 특징 + 정방향 LM + word2vec + TF-IDF (역방향·양방향은 구체성에 도움이 안 됨)
 2. 지시문 인지 라우팅: content_2는 train에 없는 지시문(처음 보는 지시문)의 글에 TF-IDF를 뺀 모델을 쓴다.
    지시문 단위 교차검증에서 TF-IDF가 처음 보는 지시문의 구체성 예측을 해쳤기 때문 (0.200 → 0.168).
    "train에 있던 지시문인가"는 정답 없이 prompt_id만으로 알 수 있다.
@@ -10,7 +12,9 @@
 
     python train_mlp.py --input feats+lm+w2v+tfidf --separate --seeds 5
     python train_mlp.py --input feats+lm+w2v --separate --seeds 5
+    python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf --separate --seeds 5
     python final.py          # runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
+    python final.py --v1     # 역방향·양방향 없는 첫 최종 모델 (runs/final_v1_<분할>.csv)
 """
 import json
 
@@ -41,20 +45,27 @@ def with_cuts(name, dfs, cuts_log):
 
 
 def main():
+    import sys
+    v1 = "--v1" in sys.argv
+    tag = "final_v1" if v1 else "final"
     dfs = {s: pd.read_json(f"data/{s}.jsonl", lines=True) for s in ["train"] + SPLITS}
     seen_prompts = set(dfs["train"].prompt_id)
     cuts_log = {}
     full = with_cuts("mlp_feats+lm+w2v+tfidf_sep", dfs, cuts_log)
+    if not v1:
+        expr = with_cuts("mlp_feats+lm+rev+bi+w2v+tfidf_sep", dfs, cuts_log)
+        for s in SPLITS:
+            full[s]["expression_2"] = expr[s]["expression_2"]
     no_tfidf = with_cuts("mlp_feats+lm+w2v_sep", dfs, cuts_log)
     base = with_cuts("baseline/tfidf", dfs, cuts_log)
     for s in SPLITS:
         new_prompt = ~dfs[s].prompt_id.isin(seen_prompts).to_numpy()
         p = full[s].copy()
         p.loc[new_prompt, "content_2"] = no_tfidf[s].loc[new_prompt, "content_2"].values
-        p.reset_index().to_csv(f"runs/final_{s}.csv", index=False)
+        p.reset_index().to_csv(f"runs/{tag}_{s}.csv", index=False)
         base[s].reset_index().to_csv(f"runs/tfidf_cut_{s}.csv", index=False)
         print(f"{s}: 처음 보는 지시문의 글 {new_prompt.sum()}편에 TF-IDF 없는 구체성 모델 사용")
-    json.dump(cuts_log, open("runs/final_cuts.json", "w"), ensure_ascii=False, indent=1)
+    json.dump(cuts_log, open(f"runs/{tag}_cuts.json", "w"), ensure_ascii=False, indent=1)
     print(json.dumps(cuts_log, ensure_ascii=False, indent=1))
 
 

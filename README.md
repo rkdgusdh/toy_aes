@@ -23,7 +23,9 @@ python train_lstm.py --extra feats+lm+tfidf   # (비교용) LSTM + 어텐션 결
 
 # 최종 모델
 python train_mlp.py --input feats+lm+w2v+tfidf --separate --seeds 5
+python -m aes.lm --reverse && python -m aes.lm_bi   # 역방향 LM, 양방향 띄어쓰기 특징 (약 1시간)
 python train_mlp.py --input feats+lm+w2v --separate --seeds 5
+python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf --separate --seeds 5
 python final.py
 python evaluate.py --pred runs/final_test.csv --gold data/test.jsonl --ci 1000
 
@@ -40,5 +42,6 @@ python analysis/paired_bootstrap.py --gold data/test.jsonl --a runs/tfidf_cut_te
 |---|---|---|
 | tfidf (기준선) | 0.481 / 0.504 / 0.288 | 0.254 / 0.273 / 0.061 |
 | tfidf + 반올림 경계 조정 | 0.589 / 0.605 / 0.450 | 0.368 / 0.391 / 0.141 |
-| **최종** (`final.py`) | **0.630** / 0.655 / 0.412 | **0.438** / 0.452 / 0.297 |
+| 최종 v1 (`final.py --v1`) | 0.630 / 0.655 / 0.412 | **0.438** / 0.452 / 0.297 |
+| **최종 v2** (`final.py`) | **0.636** / 0.662 / 0.405 | **0.438** / 0.452 / 0.297 |
 | 채점자 간 (`human`) | 0.945 / 0.949 / 0.915 | 0.575 / 0.577 / 0.550 |

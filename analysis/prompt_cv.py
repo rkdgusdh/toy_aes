@@ -25,7 +25,8 @@ from evaluate import TRAITS, qwk, to_int  # noqa: E402
 
 
 def block(name, ids):
-    path = {"feats": "cache/feats_train.pkl", "lm": "cache/lm_feats_train.pkl", "w2v": "cache/w2v_feats_train.pkl"}[name]
+    path = {"feats": "cache/feats_train.pkl", "lm": "cache/lm_feats_train.pkl", "w2v": "cache/w2v_feats_train.pkl",
+            "rev": "cache/lm_rev_feats_train.pkl", "bi": "cache/lm_bi_feats_train.pkl"}[name]
     F = pd.read_pickle(path).set_index("id").loc[ids]
     return F.to_numpy(float)
 
@@ -65,7 +66,13 @@ CONFIGS = {
     "MLP: 손 특징+LM+word2vec": ("mlp", ["feats", "lm", "w2v"]),
     "MLP: 손 특징+LM+TF-IDF": ("mlp", ["feats", "lm", "tfidf"]),
     "MLP: 손 특징+LM+word2vec+TF-IDF": ("mlp", ["feats", "lm", "w2v", "tfidf"]),
+    "MLP: 손 특징+LM+역방향LM+word2vec": ("mlp", ["feats", "lm", "rev", "w2v"]),
+    "MLP: 손 특징+LM+역방향LM+word2vec+TF-IDF": ("mlp", ["feats", "lm", "rev", "w2v", "tfidf"]),
+    "MLP: 손 특징+LM+역방향LM+양방향+word2vec": ("mlp", ["feats", "lm", "rev", "bi", "w2v"]),
+    "MLP: 손 특징+LM+역방향LM+양방향+word2vec+TF-IDF": ("mlp", ["feats", "lm", "rev", "bi", "w2v", "tfidf"]),
 }
+if "--only-new" in sys.argv:
+    CONFIGS = {k: v for k, v in CONFIGS.items() if "양방향" in k or "기준선" in k}
 
 
 def main():

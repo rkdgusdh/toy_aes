@@ -29,6 +29,10 @@ def build_inputs(kind, dfs, feats):
         blocks.append(feats)
     if "lm" in kind:
         blocks.append({s: pd.read_pickle(f"cache/lm_feats_{s}.pkl") for s in dfs})
+    if "bi" in kind:
+        blocks.append({s: pd.read_pickle(f"cache/lm_bi_feats_{s}.pkl") for s in dfs})
+    if "rev" in kind:
+        blocks.append({s: pd.read_pickle(f"cache/lm_rev_feats_{s}.pkl") for s in dfs})
     if "w2v" in kind:
         blocks.append({s: pd.read_pickle(f"cache/w2v_feats_{s}.pkl") for s in dfs})
     for block in blocks:
@@ -84,7 +88,7 @@ def fit(X, Y, Xv, gold_v, traits, args, seed):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default="feats", choices=["feats", "tfidf", "feats+tfidf", "lm", "feats+lm", "feats+lm+tfidf", "w2v", "feats+lm+w2v+tfidf", "feats+lm+w2v"])
+    ap.add_argument("--input", default="feats", choices=["feats", "tfidf", "feats+tfidf", "lm", "feats+lm", "feats+lm+tfidf", "w2v", "feats+lm+w2v+tfidf", "feats+lm+w2v", "feats+lm+rev+w2v+tfidf", "feats+lm+rev+w2v", "feats+rev+w2v+tfidf", "feats+lm+rev+bi+w2v+tfidf", "feats+lm+rev+bi+w2v", "feats+lm+bi+w2v+tfidf"])
     ap.add_argument("--separate", action="store_true")
     ap.add_argument("--hidden", type=int, nargs="+", default=[128, 64])
     ap.add_argument("--dropout", type=float, default=0.3)
