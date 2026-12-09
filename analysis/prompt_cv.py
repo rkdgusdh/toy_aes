@@ -31,6 +31,8 @@ def block(name, ids):
         return pd.read_pickle("cache/spg_feats_train.pkl").set_index("id").loc[ids].to_numpy(float)
     if name == "cg":  # 대조 n-gram 맞춤법 (spg와 같은 주의)
         return pd.read_pickle("cache/cg_feats_train.pkl").set_index("id").loc[ids].to_numpy(float)
+    if name == "ecnn2g":  # 오류 위치 CNN의 지시문 단위 교차 예측 (같은 GroupKFold(5)라 평가 겹 값은 그 지시문을 안 본 모델의 예측)
+        return pd.read_pickle("cache/ecnnch_s2_feats_train.pkl").set_index("id").loc[ids][["ecnnchg"]].to_numpy(float)
     if name == "meta":
         return pd.read_pickle("cache/meta_feats_train.pkl").set_index("id").loc[ids].to_numpy(float)
     if name == "rel":
@@ -103,9 +105,12 @@ CONFIGS = {
     "MLP: 손 특징+LM+word2vec+스태킹+개선 오류주머니": ("mlp", ["feats", "lm", "w2v", "stack+ctberr"]),
     "MLP: 손 특징+LM+word2vec+스태킹+개선 오류주머니+n-gram 띄어쓰기": ("mlp", ["feats", "lm", "w2v", "stack+ctberr", "spg"]),
     "MLP: 손 특징+LM+word2vec+스태킹+개선 오류주머니+n-gram 띄어쓰기+대조 맞춤법": ("mlp", ["feats", "lm", "w2v", "stack+ctberr", "spg", "cg"]),
+    "MLP: 위 + 오류 위치 CNN": ("mlp", ["feats", "lm", "w2v", "stack+ctberr", "spg", "cg", "ecnn2g"]),
 }
 if "--save-preds" in sys.argv:  # 기준 설정 하나만 돌리고 평가 겹 예측을 저장 (사후 보정 분석용)
     CONFIGS = {k: v for k, v in CONFIGS.items() if k.endswith("오류주머니")}
+elif "--ecnn" in sys.argv:
+    CONFIGS = {k: v for k, v in CONFIGS.items() if "대조 맞춤법" in k or "CNN" in k}
 elif "--cg" in sys.argv:
     CONFIGS = {k: v for k, v in CONFIGS.items() if "n-gram" in k}
 elif "--ctberr" in sys.argv:

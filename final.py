@@ -17,8 +17,8 @@
     python -m aes.lm_bi && python -m aes.errbag   # 오류 종류 주머니 (lm_bi가 양방향 오류 토큰도 저장)
     python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf+stack+berr+rel --separate --loss ce --seeds 5
     python train_mlp.py --input feats+lm+w2v+stackg+errg --separate --seeds 5
-    python final.py          # v8 -> runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
-    python final.py --v7     # 이전 버전 (runs/final_v7_<분할>.csv), --v1, --v2도 같음
+    python final.py          # v9 -> runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
+    python final.py --v8     # 이전 버전 (runs/final_v8_<분할>.csv), --v1, --v2도 같음
 """
 import json
 
@@ -80,8 +80,13 @@ VERSIONS = {
     "v8": ({"expression_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+ctberr+rel+c2_sep_ce",
             "content_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+berr+rel+c2_sep_ce"},
            {t: "mlp_feats+lm+w2v+stackg+ctberrg+spg+cg_sep" for t in TRAITS}),
+    # v9: 어법에 오류 위치 탐지 NumPy CNN(aes/errcnn.py) 스태킹. seen val 0.759 -> 0.766, unseen 지시문 교차검증 0.642 -> 0.651
+    "v9": ({"expression_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+ctberr+ecnnch+rel+c2_sep_ce",
+            "content_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+berr+rel+c2_sep_ce"},
+           {"expression_2": "mlp_feats+lm+w2v+stackg+ctberrg+spg+cg+ecnn2g_sep",
+            "content_2": "mlp_feats+lm+w2v+stackg+ctberrg+spg+cg_sep"}),
 }
-LATEST = "v8"
+LATEST = "v9"
 
 
 def main():
