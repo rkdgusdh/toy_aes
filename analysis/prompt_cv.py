@@ -27,6 +27,8 @@ from evaluate import TRAITS, qwk, to_int  # noqa: E402
 def block(name, ids):
     if name == "kws":  # 키워드 의미 커버리지 (지시문 키워드만 쓰므로 unseen에서도 계산 가능)
         return pd.read_pickle("cache/c2_feats_train.pkl").set_index("id").loc[ids].filter(like="kwsem_").to_numpy(float)
+    if name == "meta":
+        return pd.read_pickle("cache/meta_feats_train.pkl").set_index("id").loc[ids].to_numpy(float)
     if name == "rel":
         return pd.read_pickle("cache/rel_feats_train.pkl").set_index("id").loc[ids].to_numpy(float)
     path = {"feats": "cache/feats_train.pkl", "lm": "cache/lm_feats_train.pkl", "w2v": "cache/w2v_feats_train.pkl",
@@ -57,6 +59,18 @@ def fit_mlp(X, y, epochs=15, seed=0):
     return m
 
 
+def xknn(Xq, Xr, Yr, k=50):
+    """다른 지시문 글 중 내용어 TF-IDF가 가장 가까운 k편의 점수(유사도 가중)와 평균 유사도."""
+    out = []
+    for i in range(0, Xq.shape[0], 1000):
+        S = (Xq[i:i + 1000] @ Xr.T).toarray()
+        idx = np.argpartition(-S, k, axis=1)[:, :k]
+        w = np.maximum(np.take_along_axis(S, idx, 1), 0) + 1e-6
+        sc = np.stack([(w * Yr[idx, j]).sum(1) / w.sum(1) for j in range(Yr.shape[1])], 1)
+        out.append(np.hstack([sc, w.mean(1, keepdims=True)]))
+    return np.vstack(out)
+
+
 def mean_qwk(pred, raters):
     c = to_int(pred)
     return float(np.mean([qwk(c, raters[:, j]) for j in range(raters.shape[1])]))
@@ -80,15 +94,19 @@ CONFIGS = {
     "MLP: 손 특징+LM+word2vec+스태킹": ("mlp", ["feats", "lm", "w2v", "stack"]),
     "MLP: 손 특징+LM+word2vec+스태킹+오류주머니": ("mlp", ["feats", "lm", "w2v", "stack+err"]),
     "MLP: 손 특징+LM+word2vec+스태킹+오류주머니+키워드의미": ("mlp", ["feats", "lm", "w2v", "stack+err", "kws"]),
+    "MLP: 손 특징+LM+word2vec+스태킹+오류주머니+다른지시문이웃": ("mlp", ["feats", "lm", "w2v", "stack+err", "xknn"]),
+    "MLP: 손 특징+LM+word2vec+스태킹+오류주머니+메타": ("mlp", ["feats", "lm", "w2v", "stack+err", "meta"]),
 }
-if "--only-new" in sys.argv:
-    CONFIGS = {k: v for k, v in CONFIGS.items() if "오류주머니" in k}
+if "--save-preds" in sys.argv:  # 기준 설정 하나만 돌리고 평가 겹 예측을 저장 (사후 보정 분석용)
+    CONFIGS = {k: v for k, v in CONFIGS.items() if k.endswith("오류주머니")}
+elif "--only-new" in sys.argv:
+    CONFIGS = {k: v for k, v in CONFIGS.items() if k.endswith("오류주머니") or "메타" in k}
 
 
 def main():
     df = pd.read_json("data/train.jsonl", lines=True)
     features.load("train")
-    rows = []
+    rows, preds = [], []
     for k, (tr, te) in enumerate(GroupKFold(5).split(df, groups=df.prompt_id)):
         print(f"fold {k}: 학습 지시문 {df.prompt_id.iloc[tr].nunique()}개, 평가 지시문 {df.prompt_id.iloc[te].nunique()}개", flush=True)
         dtr, dte = df.iloc[tr], df.iloc[te]
@@ -98,6 +116,21 @@ def main():
         svd = TruncatedSVD(300, random_state=0).fit(Ttr)
         S = standardize(svd.transform(Ttr), svd.transform(Tte))
         ST = None
+        XK = None
+        if any("xknn" in bl for _, bl in CONFIGS.values()):
+            # 다른 지시문 이웃 점수: 학습 부분은 지시문 단위 내부 5겹, 평가 부분은 학습 부분 전체
+            import pickle
+            CT = ("NNG", "NNP", "VV", "VA", "XR", "SL")
+            mt = pickle.load(open("cache/tok_morpheme_train.pkl", "rb"))
+            mdocs = [" ".join(t for t in x if t.split("/")[-1] in CT) for x in mt]
+            vk = TfidfVectorizer(token_pattern=r"\S+", min_df=2, sublinear_tf=True)
+            Ktr = vk.fit_transform([mdocs[i] for i in tr])
+            Kte = vk.transform([mdocs[i] for i in te])
+            Ytr = dtr[list(TRAITS)].to_numpy(float)
+            ktr = np.zeros((len(dtr), len(TRAITS) + 1))
+            for a, b in GroupKFold(5).split(dtr, groups=dtr.prompt_id):
+                ktr[b] = xknn(Ktr[b], Ktr[a], Ytr[a])
+            XK = standardize(ktr, xknn(Kte, Ktr, Ytr))
         if any("stack" in b for _, bl in CONFIGS.values() for b in bl):
             # 스태킹: 겹 안에서 다시 계산 (학습 부분은 지시문 단위 내부 교차 예측, 평가 부분은 학습 부분 전체로 학습한 Ridge)
             v5 = TfidfVectorizer(analyzer="char_wb", ngram_range=(1, 5), min_df=3, sublinear_tf=True, max_features=500_000)
@@ -129,7 +162,7 @@ def main():
                 if kind == "ridge":
                     p = Ridge(alpha=3.0).fit(Ttr, y).predict(Tte)
                 else:
-                    parts = [S if b == "tfidf" else ST if b in ("stack", "stack+err") else
+                    parts = [S if b == "tfidf" else XK if b == "xknn" else ST if b in ("stack", "stack+err") else
                              standardize(block(b, dtr.id), block(b, dte.id)) for b in blocks]
                     Xtr = np.hstack([a for a, _ in parts])
                     Xte = np.hstack([b for _, b in parts])
@@ -137,7 +170,13 @@ def main():
                 p = np.clip(p, 1, 5)
                 r = np.array(dte[t + "_raters"].tolist(), float)
                 rows.append({"fold": k, "model": name, "trait": t, "qwk": mean_qwk(p, r)})
+                if "--save-preds" in sys.argv:
+                    preds.append(pd.DataFrame({"id": dte.id.to_numpy(), "prompt_id": dte.prompt_id.to_numpy(),
+                                               "fold": k, "trait": t, "pred": p}))
             print(f"  {name}: " + ", ".join(f"{x['qwk']:.3f}" for x in rows[-2:]), flush=True)
+    if preds:
+        pd.concat(preds).to_pickle("runs/prompt_cv_preds.pkl")
+        return
     R = pd.DataFrame(rows)
     Path("runs").mkdir(exist_ok=True)
     R.to_csv("runs/prompt_cv.csv", index=False)
