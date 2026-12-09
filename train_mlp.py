@@ -18,7 +18,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.preprocessing import StandardScaler
 
 from aes import features
-from aes.nn import MLP, MSELoss, Adam
+from aes.nn import MLP, MSELoss, Adam, SoftmaxCE, softmax
 from evaluate import TRAITS, score, score_subsets, table
 
 
@@ -29,6 +29,12 @@ def build_inputs(kind, dfs, feats):
         blocks.append(feats)
     if "lm" in kind:
         blocks.append({s: pd.read_pickle(f"cache/lm_feats_{s}.pkl") for s in dfs})
+    if "stackg" in kind:  # 지시문 단위 교차 예측 (처음 보는 지시문용)
+        blocks.append({s: pd.read_pickle(f"cache/stack_feats_{s}.pkl").filter(regex="^(id|stg_)") for s in dfs})
+    elif "stack" in kind:  # 글 단위 교차 예측
+        blocks.append({s: pd.read_pickle(f"cache/stack_feats_{s}.pkl").filter(regex="^(id|st_)") for s in dfs})
+    if "rel" in kind:
+        blocks.append({s: pd.read_pickle(f"cache/rel_feats_{s}.pkl") for s in dfs})
     if "bi" in kind:
         blocks.append({s: pd.read_pickle(f"cache/lm_bi_feats_{s}.pkl") for s in dfs})
     if "rev" in kind:
@@ -55,6 +61,23 @@ def build_inputs(kind, dfs, feats):
     return {s: np.hstack(m) for s, m in mats.items()}
 
 
+CLASSES = np.arange(1, 6)
+
+
+def soft_labels(df, t):
+    """채점자 점수 분포 (N, 5)."""
+    r = np.array(df[t + "_raters"].tolist(), int)
+    Y = np.zeros((len(df), 5))
+    for j in range(r.shape[1]):
+        Y[np.arange(len(df)), r[:, j] - 1] += 1 / r.shape[1]
+    return Y
+
+
+def to_score(model, X, ce):
+    out = model.predict(X)
+    return softmax(out) @ CLASSES[:, None] if ce else out
+
+
 def val_qwk(gold, pred, traits):
     p = pd.DataFrame({"id": gold.id, **{t: pred[:, i] for i, t in enumerate(traits)}})
     res = score(gold, p)
@@ -62,8 +85,14 @@ def val_qwk(gold, pred, traits):
 
 
 def fit(X, Y, Xv, gold_v, traits, args, seed):
-    model = MLP(X.shape[1], args.hidden, len(traits), args.dropout, seed, out_bias=Y.mean(0))
-    loss, opt = MSELoss(), Adam(args.lr, weight_decay=args.wd)
+    ce = args.loss == "ce"
+    if ce:
+        model = MLP(X.shape[1], args.hidden, 5, args.dropout, seed, out_bias=np.log(Y.mean(0) + 1e-3))
+        loss = SoftmaxCE()
+    else:
+        model = MLP(X.shape[1], args.hidden, len(traits), args.dropout, seed, out_bias=Y.mean(0))
+        loss = MSELoss()
+    opt = Adam(args.lr, weight_decay=args.wd)
     rng = np.random.default_rng(seed)
     best, best_ep, best_params, history = -1, 0, None, []
     for ep in range(args.epochs):
@@ -75,7 +104,7 @@ def fit(X, Y, Xv, gold_v, traits, args, seed):
             tot += loss.forward(out, Y[b]) * len(b)
             model.backward(loss.backward())
             opt.update(model.params, model.grads)
-        q = val_qwk(gold_v, model.predict(Xv), traits)
+        q = val_qwk(gold_v, to_score(model, Xv, ce), traits)
         history.append((ep, tot / len(X), q))
         if q > best:
             best, best_ep, best_params = q, ep, [p.copy() for p in model.params]
@@ -88,8 +117,9 @@ def fit(X, Y, Xv, gold_v, traits, args, seed):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default="feats", choices=["feats", "tfidf", "feats+tfidf", "lm", "feats+lm", "feats+lm+tfidf", "w2v", "feats+lm+w2v+tfidf", "feats+lm+w2v", "feats+lm+rev+w2v+tfidf", "feats+lm+rev+w2v", "feats+rev+w2v+tfidf", "feats+lm+rev+bi+w2v+tfidf", "feats+lm+rev+bi+w2v", "feats+lm+bi+w2v+tfidf"])
+    ap.add_argument("--input", default="feats", help="+로 이은 입력 블록: feats, lm, rev, bi, w2v, tfidf, stack, stackg, rel")
     ap.add_argument("--separate", action="store_true")
+    ap.add_argument("--loss", default="mse", choices=["mse", "ce"], help="ce: 채점자 점수 분포를 소프트 라벨로 쓰는 5구간 분류")
     ap.add_argument("--hidden", type=int, nargs="+", default=[128, 64])
     ap.add_argument("--dropout", type=float, default=0.3)
     ap.add_argument("--lr", type=float, default=1e-3)
@@ -105,18 +135,20 @@ def main():
     dfs = {s: pd.read_json(f"data/{s}.jsonl", lines=True) for s in splits}
     feats = {s: features.load(s) for s in splits}
     X = build_inputs(args.input, dfs, feats)
-    name = f"mlp_{args.input}" + ("_sep" if args.separate else "")
+    name = f"mlp_{args.input}" + ("_sep" if args.separate else "") + ("_ce" if args.loss == "ce" else "")
+    if args.loss == "ce":
+        args.separate = True
     groups = [[t] for t in TRAITS] if args.separate else [TRAITS]
 
     preds = {s: np.zeros((len(dfs[s]), len(TRAITS))) for s in splits}
     for traits in groups:
         cols = [TRAITS.index(t) for t in traits]
-        Y = dfs["train"][traits].to_numpy(float)
+        Y = soft_labels(dfs["train"], traits[0]) if args.loss == "ce" else dfs["train"][traits].to_numpy(float)
         for seed in range(args.seeds):
             model, best, ep, _ = fit(X["train"], Y, X["val"], dfs["val"], traits, args, seed)
             print(f"{'+'.join(traits)} seed {seed}: best val qwk {best:.3f} @ epoch {ep}")
             for s in splits:
-                preds[s][:, cols] += model.predict(X[s]) / args.seeds
+                preds[s][:, cols] += to_score(model, X[s], args.loss == "ce") / args.seeds
 
     args.out.mkdir(exist_ok=True)
     for s in splits:

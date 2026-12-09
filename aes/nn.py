@@ -124,3 +124,27 @@ class MLP:
         for l in reversed(self.layers):
             dout = l.backward(dout)
         return dout
+
+
+class SoftmaxCE:
+    """소프트 라벨 교차 엔트로피. 채점자 두 명의 점수 분포(예: 3점 0.5, 4점 0.5)를 그대로 정답 분포로 쓴다.
+    예측 점수는 클래스 확률의 기댓값."""
+
+    def __init__(self):
+        self.params, self.grads = [], []
+
+    def forward(self, y, t):
+        s = y - y.max(axis=1, keepdims=True)
+        p = np.exp(s)
+        p /= p.sum(axis=1, keepdims=True)
+        self.p, self.t = p, t
+        return float(-np.mean(np.sum(t * np.log(p + 1e-12), axis=1)))
+
+    def backward(self, dout=1.0):
+        return dout * (self.p - self.t) / self.t.shape[0]
+
+
+def softmax(y):
+    s = y - y.max(axis=1, keepdims=True)
+    p = np.exp(s)
+    return p / p.sum(axis=1, keepdims=True)

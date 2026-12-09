@@ -1,11 +1,9 @@
 """최종 예측 만들기.
 
-1. 기본 모델: MLP, 특성마다 따로, 시드 5개 평균
-   - expression_2: 손 특징 + 정방향 LM + 역방향 LM + 양방향 띄어쓰기 + word2vec + TF-IDF (v2, 12/9 추가)
-   - content_2: 손 특징 + 정방향 LM + word2vec + TF-IDF (역방향·양방향은 구체성에 도움이 안 됨)
-2. 지시문 인지 라우팅: content_2는 train에 없는 지시문(처음 보는 지시문)의 글에 TF-IDF를 뺀 모델을 쓴다.
-   지시문 단위 교차검증에서 TF-IDF가 처음 보는 지시문의 구체성 예측을 해쳤기 때문 (0.200 → 0.168).
-   "train에 있던 지시문인가"는 정답 없이 prompt_id만으로 알 수 있다.
+1. 기본 모델: NumPy MLP, 특성마다 따로, 시드 5개 평균. 버전별 입력은 아래 VERSIONS 참고
+2. 지시문 인지 라우팅: train에 없는 지시문(처음 보는 지시문)의 글은 다른 모델로 예측한다.
+   지시문 단위 교차검증에서 지시문별 어휘를 외우는 입력(TF-IDF, 글 단위 교차 예측)이 처음 보는 지시문에서
+   과신하거나 해가 됐기 때문. "train에 있던 지시문인가"는 정답 없이 prompt_id만으로 알 수 있다.
 3. 반올림 경계: 모델마다 val에서 찾은 경계로 변환 (aes/thresholds.py)
 
 기준선도 같은 경계 조정을 한 버전을 함께 만든다 (공정한 비교용).
@@ -13,8 +11,11 @@
     python train_mlp.py --input feats+lm+w2v+tfidf --separate --seeds 5
     python train_mlp.py --input feats+lm+w2v --separate --seeds 5
     python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf --separate --seeds 5
-    python final.py          # runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
-    python final.py --v1     # 역방향·양방향 없는 첫 최종 모델 (runs/final_v1_<분할>.csv)
+    python -m aes.stack && python -m aes.relative
+    python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf+stack+rel --separate --loss ce --seeds 5
+    python train_mlp.py --input feats+lm+w2v+stackg --separate --seeds 5
+    python final.py          # v3 -> runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
+    python final.py --v1     # 이전 버전 (runs/final_v1_<분할>.csv), --v2도 같음
 """
 import json
 
@@ -44,29 +45,46 @@ def with_cuts(name, dfs, cuts_log):
     return out
 
 
+VERSIONS = {
+    # 이름: (본 지시문 모델 {특성: 실행 이름}, 처음 보는 지시문 모델 {특성: 실행 이름})
+    "v1": ({"expression_2": "mlp_feats+lm+w2v+tfidf_sep", "content_2": "mlp_feats+lm+w2v+tfidf_sep"},
+           {"content_2": "mlp_feats+lm+w2v_sep"}),
+    "v2": ({"expression_2": "mlp_feats+lm+rev+bi+w2v+tfidf_sep", "content_2": "mlp_feats+lm+w2v+tfidf_sep"},
+           {"content_2": "mlp_feats+lm+w2v_sep"}),
+    # v3: 스태킹(희소 TF-IDF Ridge 교차 예측) + 지시문 내 상대 특징 + 채점자 분포 소프트 라벨 분류.
+    #     처음 보는 지시문은 지시문 단위 교차 예측으로 만든 스태킹 특징(stackg)으로 학습한 모델
+    "v3": ({t: "mlp_feats+lm+rev+bi+w2v+tfidf+stack+rel_sep_ce" for t in TRAITS},
+           {t: "mlp_feats+lm+w2v+stackg_sep" for t in TRAITS}),
+}
+
+
 def main():
     import sys
-    v1 = "--v1" in sys.argv
-    tag = "final_v1" if v1 else "final"
+    ver = next((a.lstrip("-") for a in sys.argv[1:] if a.lstrip("-") in VERSIONS), "v3")
+    tag = "final" if ver == "v3" else f"final_{ver}"
     dfs = {s: pd.read_json(f"data/{s}.jsonl", lines=True) for s in ["train"] + SPLITS}
     seen_prompts = set(dfs["train"].prompt_id)
     cuts_log = {}
-    full = with_cuts("mlp_feats+lm+w2v+tfidf_sep", dfs, cuts_log)
-    if not v1:
-        expr = with_cuts("mlp_feats+lm+rev+bi+w2v+tfidf_sep", dfs, cuts_log)
-        for s in SPLITS:
-            full[s]["expression_2"] = expr[s]["expression_2"]
-    no_tfidf = with_cuts("mlp_feats+lm+w2v_sep", dfs, cuts_log)
+    seen_m, new_m = VERSIONS[ver]
+    cache = {}
+
+    def get(name):
+        if name not in cache:
+            cache[name] = with_cuts(name, dfs, cuts_log)
+        return cache[name]
+
     base = with_cuts("baseline/tfidf", dfs, cuts_log)
     for s in SPLITS:
         new_prompt = ~dfs[s].prompt_id.isin(seen_prompts).to_numpy()
-        p = full[s].copy()
-        p.loc[new_prompt, "content_2"] = no_tfidf[s].loc[new_prompt, "content_2"].values
+        p = pd.DataFrame(index=dfs[s].id)
+        for t in TRAITS:
+            p[t] = get(seen_m[t])[s][t].values
+            if t in new_m:
+                p.loc[new_prompt, t] = get(new_m[t])[s].loc[new_prompt, t].values
         p.reset_index().to_csv(f"runs/{tag}_{s}.csv", index=False)
         base[s].reset_index().to_csv(f"runs/tfidf_cut_{s}.csv", index=False)
-        print(f"{s}: 처음 보는 지시문의 글 {new_prompt.sum()}편에 TF-IDF 없는 구체성 모델 사용")
+        print(f"{ver} {s}: 처음 보는 지시문의 글 {new_prompt.sum()}편은 {sorted(new_m)} 를 다른 모델로")
     json.dump(cuts_log, open(f"runs/{tag}_cuts.json", "w"), ensure_ascii=False, indent=1)
-    print(json.dumps(cuts_log, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":

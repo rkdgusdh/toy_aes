@@ -25,6 +25,8 @@ from evaluate import TRAITS, qwk, to_int  # noqa: E402
 
 
 def block(name, ids):
+    if name == "rel":
+        return pd.read_pickle("cache/rel_feats_train.pkl").set_index("id").loc[ids].to_numpy(float)
     path = {"feats": "cache/feats_train.pkl", "lm": "cache/lm_feats_train.pkl", "w2v": "cache/w2v_feats_train.pkl",
             "rev": "cache/lm_rev_feats_train.pkl", "bi": "cache/lm_bi_feats_train.pkl"}[name]
     F = pd.read_pickle(path).set_index("id").loc[ids]
@@ -70,9 +72,13 @@ CONFIGS = {
     "MLP: 손 특징+LM+역방향LM+word2vec+TF-IDF": ("mlp", ["feats", "lm", "rev", "w2v", "tfidf"]),
     "MLP: 손 특징+LM+역방향LM+양방향+word2vec": ("mlp", ["feats", "lm", "rev", "bi", "w2v"]),
     "MLP: 손 특징+LM+역방향LM+양방향+word2vec+TF-IDF": ("mlp", ["feats", "lm", "rev", "bi", "w2v", "tfidf"]),
+    "MLP: 위 + 스태킹": ("mlp", ["feats", "lm", "rev", "bi", "w2v", "tfidf", "stack"]),
+    "MLP: 위 + 스태킹 + 상대": ("mlp", ["feats", "lm", "rev", "bi", "w2v", "tfidf", "stack", "rel"]),
+    "MLP: 손 특징+LM+word2vec+상대": ("mlp", ["feats", "lm", "w2v", "rel"]),
+    "MLP: 손 특징+LM+word2vec+스태킹": ("mlp", ["feats", "lm", "w2v", "stack"]),
 }
 if "--only-new" in sys.argv:
-    CONFIGS = {k: v for k, v in CONFIGS.items() if "양방향" in k or "기준선" in k}
+    CONFIGS = {k: v for k, v in CONFIGS.items() if "스태킹" in k or "상대" in k or "기준선" in k}
 
 
 def main():
@@ -87,13 +93,28 @@ def main():
         Tte = vec.transform(dte.text)
         svd = TruncatedSVD(300, random_state=0).fit(Ttr)
         S = standardize(svd.transform(Ttr), svd.transform(Tte))
+        ST = None
+        if any("stack" in b for _, bl in CONFIGS.values() for b in bl):
+            # 스태킹: 겹 안에서 다시 계산 (학습 부분은 지시문 단위 내부 교차 예측, 평가 부분은 학습 부분 전체로 학습한 Ridge)
+            v5 = TfidfVectorizer(analyzer="char_wb", ngram_range=(1, 5), min_df=3, sublinear_tf=True, max_features=500_000)
+            Ctr, Cte = v5.fit_transform(dtr.text), v5.transform(dte.text)
+            st_tr, st_te = [], []
+            for t in TRAITS:
+                y = dtr[t].to_numpy(float)
+                oof = np.zeros(len(dtr))
+                for a, b in GroupKFold(5).split(dtr, groups=dtr.prompt_id):
+                    oof[b] = Ridge(alpha=2.0).fit(Ctr[a], y[a]).predict(Ctr[b])
+                st_tr.append(oof)
+                st_te.append(Ridge(alpha=2.0).fit(Ctr, y).predict(Cte))
+            ST = standardize(np.stack(st_tr, 1), np.stack(st_te, 1))
         for name, (kind, blocks) in CONFIGS.items():
             for t in TRAITS:
                 y = dtr[t].to_numpy(float)
                 if kind == "ridge":
                     p = Ridge(alpha=3.0).fit(Ttr, y).predict(Tte)
                 else:
-                    parts = [S if b == "tfidf" else standardize(block(b, dtr.id), block(b, dte.id)) for b in blocks]
+                    parts = [S if b == "tfidf" else ST if b == "stack" else standardize(block(b, dtr.id), block(b, dte.id))
+                             for b in blocks]
                     Xtr = np.hstack([a for a, _ in parts])
                     Xte = np.hstack([b for _, b in parts])
                     p = fit_mlp(Xtr, y).predict(Xte)[:, 0]
