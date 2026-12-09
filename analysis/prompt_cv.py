@@ -25,6 +25,8 @@ from evaluate import TRAITS, qwk, to_int  # noqa: E402
 
 
 def block(name, ids):
+    if name == "kws":  # 키워드 의미 커버리지 (지시문 키워드만 쓰므로 unseen에서도 계산 가능)
+        return pd.read_pickle("cache/c2_feats_train.pkl").set_index("id").loc[ids].filter(like="kwsem_").to_numpy(float)
     if name == "rel":
         return pd.read_pickle("cache/rel_feats_train.pkl").set_index("id").loc[ids].to_numpy(float)
     path = {"feats": "cache/feats_train.pkl", "lm": "cache/lm_feats_train.pkl", "w2v": "cache/w2v_feats_train.pkl",
@@ -77,9 +79,10 @@ CONFIGS = {
     "MLP: 손 특징+LM+word2vec+상대": ("mlp", ["feats", "lm", "w2v", "rel"]),
     "MLP: 손 특징+LM+word2vec+스태킹": ("mlp", ["feats", "lm", "w2v", "stack"]),
     "MLP: 손 특징+LM+word2vec+스태킹+오류주머니": ("mlp", ["feats", "lm", "w2v", "stack+err"]),
+    "MLP: 손 특징+LM+word2vec+스태킹+오류주머니+키워드의미": ("mlp", ["feats", "lm", "w2v", "stack+err", "kws"]),
 }
 if "--only-new" in sys.argv:
-    CONFIGS = {k: v for k, v in CONFIGS.items() if "오류주머니" in k or "기준선" in k}
+    CONFIGS = {k: v for k, v in CONFIGS.items() if "오류주머니" in k}
 
 
 def main():

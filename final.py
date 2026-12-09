@@ -17,8 +17,8 @@
     python -m aes.lm_bi && python -m aes.errbag   # 오류 종류 주머니 (lm_bi가 양방향 오류 토큰도 저장)
     python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf+stack+berr+rel --separate --loss ce --seeds 5
     python train_mlp.py --input feats+lm+w2v+stackg+errg --separate --seeds 5
-    python final.py          # v4 -> runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
-    python final.py --v3     # 이전 버전 (runs/final_v3_<분할>.csv), --v1, --v2도 같음
+    python final.py          # v5 -> runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
+    python final.py --v4     # 이전 버전 (runs/final_v4_<분할>.csv), --v1, --v2도 같음
 """
 import json
 
@@ -61,8 +61,12 @@ VERSIONS = {
     # v4: + 오류 종류 주머니 스태킹 (Kiwi 띄어쓰기 교정 + 양방향 언어 모델이 찾은 오류 틈 토큰의 희소 Ridge)
     "v4": ({t: "mlp_feats+lm+rev+bi+w2v+tfidf+stack+berr+rel_sep_ce" for t in TRAITS},
            {t: "mlp_feats+lm+w2v+stackg+errg_sep" for t in TRAITS}),
+    # v5: seen 지시문 구체성에 같은 지시문 kNN 이웃 점수 + 키워드 의미 커버리지(c2) 추가. unseen은 v4 그대로
+    "v5": ({"expression_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+berr+rel_sep_ce",
+            "content_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+berr+rel+c2_sep_ce"},
+           {t: "mlp_feats+lm+w2v+stackg+errg_sep" for t in TRAITS}),
 }
-LATEST = "v4"
+LATEST = "v5"
 
 
 def main():

@@ -32,7 +32,9 @@ python train_mlp.py --input feats+lm+w2v+stackg --separate --seeds 5
 python -m aes.lm_bi && python -m aes.errbag   # 오류 종류 주머니
 python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf+stack+berr+rel --separate --loss ce --seeds 5
 python train_mlp.py --input feats+lm+w2v+stackg+errg --separate --seeds 5
-python final.py           # v4 (--v1, --v2, --v3로 이전 버전)
+python -m aes.content2   # 구체성 이웃 점수·키워드 의미 (v5)
+python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf+stack+berr+rel+c2 --separate --loss ce --seeds 3
+python final.py           # v5 (--v1 ~ --v4로 이전 버전)
 python evaluate.py --pred runs/final_test.csv --gold data/test.jsonl --ci 1000
 
 # 분석
@@ -48,8 +50,9 @@ python analysis/paired_bootstrap.py --gold data/test.jsonl --a runs/tfidf_cut_te
 |---|---|---|
 | tfidf (기준선) | 0.481 / 0.504 / 0.288 | 0.254 / 0.273 / 0.061 |
 | tfidf + 반올림 경계 조정 | 0.589 / 0.605 / 0.450 | 0.368 / 0.391 / 0.141 |
-| 최종 v1 (`final.py --v1`) | 0.630 / 0.655 / 0.412 | **0.438** / 0.452 / 0.297 |
+| 최종 v1 (`final.py --v1`) | 0.630 / 0.655 / 0.412 | 0.438 / 0.452 / 0.297 |
 | 최종 v2 (`final.py --v2`) | 0.636 / 0.662 / 0.405 | 0.438 / 0.452 / 0.297 |
 | 최종 v3 (`final.py --v3`) | 0.680 / 0.708 / 0.448 | 0.446 / 0.457 / 0.315 |
-| **최종 v4** (`final.py`) | **0.722** / 0.742 / 0.554 | 0.442 / 0.455 / 0.302 |
+| v4 | 0.722 / 0.742 / 0.554 | 0.442 / 0.455 / 0.302 |
+| **최종 v5** (`final.py`) | **0.722** / 0.742 / 0.554 | **0.461** / 0.476 / 0.302 |
 | 채점자 간 (`human`) | 0.945 / 0.949 / 0.915 | 0.575 / 0.577 / 0.550 |

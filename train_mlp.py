@@ -39,6 +39,14 @@ def build_inputs(kind, dfs, feats):
             pre = key.rstrip("g") if key.endswith("g") else key
             col = f"{pre}g_" if key.endswith("g") else f"{pre}_"
             blocks.append({s: pd.read_pickle(f"cache/err_feats_{s}.pkl").filter(regex=f"^(id|err_n|{col})") for s in dfs})
+    if "oovg" in kind.split("+"):
+        blocks.append({s: pd.read_pickle(f"cache/oov_feats_{s}.pkl").filter(regex="^(id|oov_n|oovg_)") for s in dfs})
+    elif "oov" in kind.split("+"):
+        blocks.append({s: pd.read_pickle(f"cache/oov_feats_{s}.pkl").filter(regex="^(id|oov_n|oov_)") for s in dfs})
+    if "c2" in kind.split("+"):
+        blocks.append({s: pd.read_pickle(f"cache/c2_feats_{s}.pkl") for s in dfs})
+    elif "kws" in kind.split("+"):
+        blocks.append({s: pd.read_pickle(f"cache/c2_feats_{s}.pkl").filter(regex="^(id|kwsem_)") for s in dfs})
     if "rel" in kind:
         blocks.append({s: pd.read_pickle(f"cache/rel_feats_{s}.pkl") for s in dfs})
     if "bi" in kind:
@@ -123,7 +131,7 @@ def fit(X, Y, Xv, gold_v, traits, args, seed):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default="feats", help="+로 이은 입력 블록: feats, lm, rev, bi, w2v, tfidf, stack, stackg, err, errg, berr, berrg, rel")
+    ap.add_argument("--input", default="feats", help="+로 이은 입력 블록: feats, lm, rev, bi, w2v, tfidf, stack, stackg, err, errg, berr, berrg, oov, oovg, rel, c2, kws")
     ap.add_argument("--separate", action="store_true")
     ap.add_argument("--loss", default="mse", choices=["mse", "ce"], help="ce: 채점자 점수 분포를 소프트 라벨로 쓰는 5구간 분류")
     ap.add_argument("--hidden", type=int, nargs="+", default=[128, 64])
