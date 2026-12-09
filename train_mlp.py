@@ -47,6 +47,12 @@ def build_inputs(kind, dfs, feats):
         blocks.append({s: pd.read_pickle(f"cache/c2_feats_{s}.pkl") for s in dfs})
     elif "kws" in kind.split("+"):
         blocks.append({s: pd.read_pickle(f"cache/c2_feats_{s}.pkl").filter(regex="^(id|kwsem_)") for s in dfs})
+    if "emlpg" in kind.split("+"):  # 오류 주머니 NumPy MLP 스태킹 (지시문 단위 교차 예측)
+        blocks.append({s: pd.read_pickle(f"cache/emlp_feats_{s}.pkl").filter(regex="^(id|emlpg_)") for s in dfs})
+    elif "emlp" in kind.split("+"):
+        blocks.append({s: pd.read_pickle(f"cache/emlp_feats_{s}.pkl").filter(regex="^(id|emlp_)") for s in dfs})
+    if "sent" in kind.split("+"):
+        blocks.append({s: pd.read_pickle(f"cache/sent_feats_{s}.pkl") for s in dfs})
     if "meta" in kind.split("+"):
         blocks.append({s: pd.read_pickle(f"cache/meta_feats_{s}.pkl") for s in dfs})
     if "rel" in kind:
@@ -133,7 +139,7 @@ def fit(X, Y, Xv, gold_v, traits, args, seed):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default="feats", help="+로 이은 입력 블록: feats, lm, rev, bi, w2v, tfidf, stack, stackg, err, errg, berr, berrg, oov, oovg, rel, c2, kws, meta")
+    ap.add_argument("--input", default="feats", help="+로 이은 입력 블록: feats, lm, rev, bi, w2v, tfidf, stack, stackg, err, errg, berr, berrg, oov, oovg, rel, c2, kws, meta, sent, emlp, emlpg")
     ap.add_argument("--separate", action="store_true")
     ap.add_argument("--loss", default="mse", choices=["mse", "ce"], help="ce: 채점자 점수 분포를 소프트 라벨로 쓰는 5구간 분류")
     ap.add_argument("--hidden", type=int, nargs="+", default=[128, 64])
