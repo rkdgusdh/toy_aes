@@ -29,6 +29,8 @@ def block(name, ids):
         return pd.read_pickle("cache/c2_feats_train.pkl").set_index("id").loc[ids].filter(like="kwsem_").to_numpy(float)
     if name == "spg":  # n-gram 띄어쓰기 모델 (글 단위 5겹 교차 적합이라 평가 지시문의 다른 글이 수에 들어감, LM과 같은 주의)
         return pd.read_pickle("cache/spg_feats_train.pkl").set_index("id").loc[ids].to_numpy(float)
+    if name == "cg":  # 대조 n-gram 맞춤법 (spg와 같은 주의)
+        return pd.read_pickle("cache/cg_feats_train.pkl").set_index("id").loc[ids].to_numpy(float)
     if name == "meta":
         return pd.read_pickle("cache/meta_feats_train.pkl").set_index("id").loc[ids].to_numpy(float)
     if name == "rel":
@@ -100,9 +102,12 @@ CONFIGS = {
     "MLP: 손 특징+LM+word2vec+스태킹+오류주머니+메타": ("mlp", ["feats", "lm", "w2v", "stack+err", "meta"]),
     "MLP: 손 특징+LM+word2vec+스태킹+개선 오류주머니": ("mlp", ["feats", "lm", "w2v", "stack+ctberr"]),
     "MLP: 손 특징+LM+word2vec+스태킹+개선 오류주머니+n-gram 띄어쓰기": ("mlp", ["feats", "lm", "w2v", "stack+ctberr", "spg"]),
+    "MLP: 손 특징+LM+word2vec+스태킹+개선 오류주머니+n-gram 띄어쓰기+대조 맞춤법": ("mlp", ["feats", "lm", "w2v", "stack+ctberr", "spg", "cg"]),
 }
 if "--save-preds" in sys.argv:  # 기준 설정 하나만 돌리고 평가 겹 예측을 저장 (사후 보정 분석용)
     CONFIGS = {k: v for k, v in CONFIGS.items() if k.endswith("오류주머니")}
+elif "--cg" in sys.argv:
+    CONFIGS = {k: v for k, v in CONFIGS.items() if "n-gram" in k}
 elif "--ctberr" in sys.argv:
     CONFIGS = {k: v for k, v in CONFIGS.items() if "개선" in k}
 elif "--only-new" in sys.argv:

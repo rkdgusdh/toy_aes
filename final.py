@@ -17,8 +17,8 @@
     python -m aes.lm_bi && python -m aes.errbag   # 오류 종류 주머니 (lm_bi가 양방향 오류 토큰도 저장)
     python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf+stack+berr+rel --separate --loss ce --seeds 5
     python train_mlp.py --input feats+lm+w2v+stackg+errg --separate --seeds 5
-    python final.py          # v7 -> runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
-    python final.py --v6     # 이전 버전 (runs/final_v6_<분할>.csv), --v1, --v2도 같음
+    python final.py          # v8 -> runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
+    python final.py --v7     # 이전 버전 (runs/final_v7_<분할>.csv), --v1, --v2도 같음
 """
 import json
 
@@ -75,8 +75,13 @@ VERSIONS = {
             "content_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+berr+rel+c2_sep_ce"},
            {"expression_2": "mlp_feats+lm+w2v+stackg+ctberrg+spg_sep",
             "content_2": "mlp_feats+lm+w2v+stackg+errg_sep"}),
+    # v8: 처음 보는 지시문 모델에 대조 n-gram 맞춤법 특징(aes/cgram.py) 추가, 구체성도 같은 모델로.
+    #     지시문 교차검증 어법 0.627 -> 0.642, 구체성 0.202 -> 0.215
+    "v8": ({"expression_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+ctberr+rel+c2_sep_ce",
+            "content_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+berr+rel+c2_sep_ce"},
+           {t: "mlp_feats+lm+w2v+stackg+ctberrg+spg+cg_sep" for t in TRAITS}),
 }
-LATEST = "v7"
+LATEST = "v8"
 
 
 def main():

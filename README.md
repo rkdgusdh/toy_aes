@@ -39,7 +39,9 @@ python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf+stack+ctberr+rel+c2 --sepa
 python train_mlp.py --input feats+lm+w2v+stackg+ctberrg --separate --seeds 5
 python -m aes.spgram   # n-gram 띄어쓰기 모델 (v7)
 python train_mlp.py --input feats+lm+w2v+stackg+ctberrg+spg --separate --seeds 5
-python final.py           # v7 (--v1 ~ --v6로 이전 버전)
+python -m aes.cgram    # 대조 n-gram 맞춤법 (v8)
+python train_mlp.py --input feats+lm+w2v+stackg+ctberrg+spg+cg --separate --seeds 5
+python final.py           # v8 (--v1 ~ --v7로 이전 버전)
 python evaluate.py --pred runs/final_test.csv --gold data/test.jsonl --ci 1000
 
 # 분석
@@ -61,5 +63,6 @@ python analysis/paired_bootstrap.py --gold data/test.jsonl --a runs/tfidf_cut_te
 | v4 | 0.722 / 0.742 / 0.554 | 0.442 / 0.455 / 0.302 |
 | v5 | 0.722 / 0.742 / 0.554 | 0.461 / 0.476 / 0.302 |
 | v6 | 0.732 / 0.751 / 0.566 | 0.461 / 0.476 / 0.302 |
-| **최종 v7** (`final.py`) | **0.734** / 0.751 / **0.598** | **0.461** / 0.476 / 0.302 |
+| v7 | 0.734 / 0.751 / 0.598 | 0.461 / 0.476 / 0.302 |
+| **최종 v8** (`final.py`) | **0.735** / 0.751 / **0.601** | **0.462** / 0.476 / **0.309** |
 | 채점자 간 (`human`) | 0.945 / 0.949 / 0.915 | 0.575 / 0.577 / 0.550 |
