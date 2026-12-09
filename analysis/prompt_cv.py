@@ -27,6 +27,8 @@ from evaluate import TRAITS, qwk, to_int  # noqa: E402
 def block(name, ids):
     if name == "kws":  # 키워드 의미 커버리지 (지시문 키워드만 쓰므로 unseen에서도 계산 가능)
         return pd.read_pickle("cache/c2_feats_train.pkl").set_index("id").loc[ids].filter(like="kwsem_").to_numpy(float)
+    if name == "spg":  # n-gram 띄어쓰기 모델 (글 단위 5겹 교차 적합이라 평가 지시문의 다른 글이 수에 들어감, LM과 같은 주의)
+        return pd.read_pickle("cache/spg_feats_train.pkl").set_index("id").loc[ids].to_numpy(float)
     if name == "meta":
         return pd.read_pickle("cache/meta_feats_train.pkl").set_index("id").loc[ids].to_numpy(float)
     if name == "rel":
@@ -97,6 +99,7 @@ CONFIGS = {
     "MLP: 손 특징+LM+word2vec+스태킹+오류주머니+다른지시문이웃": ("mlp", ["feats", "lm", "w2v", "stack+err", "xknn"]),
     "MLP: 손 특징+LM+word2vec+스태킹+오류주머니+메타": ("mlp", ["feats", "lm", "w2v", "stack+err", "meta"]),
     "MLP: 손 특징+LM+word2vec+스태킹+개선 오류주머니": ("mlp", ["feats", "lm", "w2v", "stack+ctberr"]),
+    "MLP: 손 특징+LM+word2vec+스태킹+개선 오류주머니+n-gram 띄어쓰기": ("mlp", ["feats", "lm", "w2v", "stack+ctberr", "spg"]),
 }
 if "--save-preds" in sys.argv:  # 기준 설정 하나만 돌리고 평가 겹 예측을 저장 (사후 보정 분석용)
     CONFIGS = {k: v for k, v in CONFIGS.items() if k.endswith("오류주머니")}

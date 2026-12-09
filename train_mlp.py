@@ -34,7 +34,7 @@ def build_inputs(kind, dfs, feats):
     elif "stack" in kind:  # 글 단위 교차 예측
         blocks.append({s: pd.read_pickle(f"cache/stack_feats_{s}.pkl").filter(regex="^(id|st_)") for s in dfs})
     # 오류 주머니 스태킹: err(Kiwi), berr(Kiwi+양방향 LM), tberr(+맞춤법 오타 교정). 끝에 g가 붙으면 지시문 단위 교차 예측
-    for key in ["ctberrg", "ctberr", "cberrg", "cberr", "tberrg", "tberr", "berrg", "berr", "errg", "err"]:
+    for key in ["sctberrg", "sctberr", "ctberrg", "ctberr", "cberrg", "cberr", "tberrg", "tberr", "berrg", "berr", "errg", "err"]:
         if key in kind.split("+"):
             pre = key.rstrip("g") if key.endswith("g") else key
             col = f"{pre}g_" if key.endswith("g") else f"{pre}_"
@@ -51,6 +51,8 @@ def build_inputs(kind, dfs, feats):
         blocks.append({s: pd.read_pickle(f"cache/emlp_feats_{s}.pkl").filter(regex="^(id|emlpg_)") for s in dfs})
     elif "emlp" in kind.split("+"):
         blocks.append({s: pd.read_pickle(f"cache/emlp_feats_{s}.pkl").filter(regex="^(id|emlp_)") for s in dfs})
+    if "spg" in kind.split("+"):  # n-gram 띄어쓰기 모델 특징
+        blocks.append({s: pd.read_pickle(f"cache/spg_feats_{s}.pkl") for s in dfs})
     if "sent" in kind.split("+"):
         blocks.append({s: pd.read_pickle(f"cache/sent_feats_{s}.pkl") for s in dfs})
     if "meta" in kind.split("+"):
@@ -139,7 +141,7 @@ def fit(X, Y, Xv, gold_v, traits, args, seed):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default="feats", help="+로 이은 입력 블록: feats, lm, rev, bi, w2v, tfidf, stack, stackg, err, errg, berr, berrg, oov, oovg, rel, c2, kws, meta, sent, emlp, emlpg")
+    ap.add_argument("--input", default="feats", help="+로 이은 입력 블록: feats, lm, rev, bi, w2v, tfidf, stack, stackg, err, errg, berr, berrg, oov, oovg, rel, c2, kws, meta, sent, emlp, emlpg, spg, sctberr")
     ap.add_argument("--separate", action="store_true")
     ap.add_argument("--loss", default="mse", choices=["mse", "ce"], help="ce: 채점자 점수 분포를 소프트 라벨로 쓰는 5구간 분류")
     ap.add_argument("--hidden", type=int, nargs="+", default=[128, 64])

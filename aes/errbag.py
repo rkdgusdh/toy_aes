@@ -84,6 +84,10 @@ def main():
         cx = {s: pd.read_pickle(f"cache/errctxdocs_{s}.pkl") for s in dfs}
         sources["cberr"] = {s: [a + " " + b for a, b in zip(sources["berr"][s], cx[s])] for s in dfs}
         sources["ctberr"] = {s: [a + " " + b for a, b in zip(sources["tberr"][s], cx[s])] for s in dfs}
+    if all(Path(f"cache/spgdocs_{s}.pkl").exists() for s in dfs) and "ctberr" in sources:
+        # n-gram 띄어쓰기 모델(aes/spgram.py)이 관례에서 벗어났다고 본 틈까지 합친 주머니
+        sg = {s: pd.read_pickle(f"cache/spgdocs_{s}.pkl") for s in dfs}
+        sources["sctberr"] = {s: [a + " " + b for a, b in zip(sources["ctberr"][s], sg[s])] for s in dfs}
     out = {s: pd.DataFrame({"id": dfs[s].id, "err_n": [len(d.split()) // 4 for d in docs[s]]}) for s in dfs}
     for prefix, d in sources.items():
         vec = TfidfVectorizer(token_pattern=r"\S+", lowercase=False, min_df=2, sublinear_tf=True)

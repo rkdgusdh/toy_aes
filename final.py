@@ -17,8 +17,8 @@
     python -m aes.lm_bi && python -m aes.errbag   # 오류 종류 주머니 (lm_bi가 양방향 오류 토큰도 저장)
     python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf+stack+berr+rel --separate --loss ce --seeds 5
     python train_mlp.py --input feats+lm+w2v+stackg+errg --separate --seeds 5
-    python final.py          # v6 -> runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
-    python final.py --v5     # 이전 버전 (runs/final_v5_<분할>.csv), --v1, --v2도 같음
+    python final.py          # v7 -> runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
+    python final.py --v6     # 이전 버전 (runs/final_v6_<분할>.csv), --v1, --v2도 같음
 """
 import json
 
@@ -70,8 +70,13 @@ VERSIONS = {
             "content_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+berr+rel+c2_sep_ce"},
            {"expression_2": "mlp_feats+lm+w2v+stackg+ctberrg_sep",
             "content_2": "mlp_feats+lm+w2v+stackg+errg_sep"}),
+    # v7: 처음 보는 지시문의 어법에 n-gram 띄어쓰기 모델(aes/spgram.py) 추가. 지시문 교차검증 0.586 -> 0.627 (5겹 모두 향상)
+    "v7": ({"expression_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+ctberr+rel+c2_sep_ce",
+            "content_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+berr+rel+c2_sep_ce"},
+           {"expression_2": "mlp_feats+lm+w2v+stackg+ctberrg+spg_sep",
+            "content_2": "mlp_feats+lm+w2v+stackg+errg_sep"}),
 }
-LATEST = "v6"
+LATEST = "v7"
 
 
 def main():

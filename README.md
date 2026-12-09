@@ -37,7 +37,9 @@ python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf+stack+berr+rel+c2 --separa
 python -m aes.typobag && python -m aes.errctx && python -m aes.errbag   # 개선 오류 주머니 (v6)
 python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf+stack+ctberr+rel+c2 --separate --loss ce --seeds 3
 python train_mlp.py --input feats+lm+w2v+stackg+ctberrg --separate --seeds 5
-python final.py           # v6 (--v1 ~ --v5로 이전 버전)
+python -m aes.spgram   # n-gram 띄어쓰기 모델 (v7)
+python train_mlp.py --input feats+lm+w2v+stackg+ctberrg+spg --separate --seeds 5
+python final.py           # v7 (--v1 ~ --v6로 이전 버전)
 python evaluate.py --pred runs/final_test.csv --gold data/test.jsonl --ci 1000
 
 # 분석
@@ -58,5 +60,6 @@ python analysis/paired_bootstrap.py --gold data/test.jsonl --a runs/tfidf_cut_te
 | 최종 v3 (`final.py --v3`) | 0.680 / 0.708 / 0.448 | 0.446 / 0.457 / 0.315 |
 | v4 | 0.722 / 0.742 / 0.554 | 0.442 / 0.455 / 0.302 |
 | v5 | 0.722 / 0.742 / 0.554 | 0.461 / 0.476 / 0.302 |
-| **최종 v6** (`final.py`) | **0.732** / 0.751 / 0.566 | **0.461** / 0.476 / 0.302 |
+| v6 | 0.732 / 0.751 / 0.566 | 0.461 / 0.476 / 0.302 |
+| **최종 v7** (`final.py`) | **0.734** / 0.751 / **0.598** | **0.461** / 0.476 / 0.302 |
 | 채점자 간 (`human`) | 0.945 / 0.949 / 0.915 | 0.575 / 0.577 / 0.550 |
