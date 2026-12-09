@@ -33,8 +33,8 @@ def build_inputs(kind, dfs, feats):
         blocks.append({s: pd.read_pickle(f"cache/stack_feats_{s}.pkl").filter(regex="^(id|stg_)") for s in dfs})
     elif "stack" in kind:  # 글 단위 교차 예측
         blocks.append({s: pd.read_pickle(f"cache/stack_feats_{s}.pkl").filter(regex="^(id|st_)") for s in dfs})
-    # 오류 주머니 스태킹: err(Kiwi), berr(Kiwi+양방향 LM). 끝에 g가 붙으면 지시문 단위 교차 예측
-    for key in ["berrg", "berr", "errg", "err"]:
+    # 오류 주머니 스태킹: err(Kiwi), berr(Kiwi+양방향 LM), tberr(+맞춤법 오타 교정). 끝에 g가 붙으면 지시문 단위 교차 예측
+    for key in ["ctberrg", "ctberr", "cberrg", "cberr", "tberrg", "tberr", "berrg", "berr", "errg", "err"]:
         if key in kind.split("+"):
             pre = key.rstrip("g") if key.endswith("g") else key
             col = f"{pre}g_" if key.endswith("g") else f"{pre}_"

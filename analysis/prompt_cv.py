@@ -96,9 +96,12 @@ CONFIGS = {
     "MLP: 손 특징+LM+word2vec+스태킹+오류주머니+키워드의미": ("mlp", ["feats", "lm", "w2v", "stack+err", "kws"]),
     "MLP: 손 특징+LM+word2vec+스태킹+오류주머니+다른지시문이웃": ("mlp", ["feats", "lm", "w2v", "stack+err", "xknn"]),
     "MLP: 손 특징+LM+word2vec+스태킹+오류주머니+메타": ("mlp", ["feats", "lm", "w2v", "stack+err", "meta"]),
+    "MLP: 손 특징+LM+word2vec+스태킹+개선 오류주머니": ("mlp", ["feats", "lm", "w2v", "stack+ctberr"]),
 }
 if "--save-preds" in sys.argv:  # 기준 설정 하나만 돌리고 평가 겹 예측을 저장 (사후 보정 분석용)
     CONFIGS = {k: v for k, v in CONFIGS.items() if k.endswith("오류주머니")}
+elif "--ctberr" in sys.argv:
+    CONFIGS = {k: v for k, v in CONFIGS.items() if "개선" in k}
 elif "--only-new" in sys.argv:
     CONFIGS = {k: v for k, v in CONFIGS.items() if k.endswith("오류주머니") or "메타" in k}
 
@@ -143,9 +146,14 @@ def main():
                     oof[b] = Ridge(alpha=2.0).fit(Ctr[a], y[a]).predict(Ctr[b])
                 st_tr.append(oof)
                 st_te.append(Ridge(alpha=2.0).fit(Ctr, y).predict(Cte))
-            if any("err" in b for _, bl in CONFIGS.values() for b in bl):
+            if any("err" in b for _, bl in CONFIGS.values() for b in bl):  # 한 실행에는 err 또는 ctberr 한 종류만
                 # 오류 종류 주머니도 겹 안에서 다시 (어법만)
                 docs = pd.read_pickle("cache/errdocs_train.pkl")
+                if any("ctberr" in b for _, bl in CONFIGS.values() for b in bl):
+                    # 개선된 주머니: + 양방향 LM 오류, 맞춤법 오타 교정, 오류 틈 문맥
+                    extra = [pd.read_pickle(f"cache/{n}_train.pkl") for n in ("lmerrdocs", "typodocs", "errctxdocs")]
+                    docs = [d + " " + " ".join("L" + w for w in l.split()) + " " + t + " " + c
+                            for d, l, t, c in zip(docs, *extra)]
                 ve = TfidfVectorizer(token_pattern=r"\S+", lowercase=False, min_df=2, sublinear_tf=True)
                 Etr = ve.fit_transform([docs[i] for i in tr])
                 Ete = ve.transform([docs[i] for i in te])
@@ -162,7 +170,7 @@ def main():
                 if kind == "ridge":
                     p = Ridge(alpha=3.0).fit(Ttr, y).predict(Tte)
                 else:
-                    parts = [S if b == "tfidf" else XK if b == "xknn" else ST if b in ("stack", "stack+err") else
+                    parts = [S if b == "tfidf" else XK if b == "xknn" else ST if b in ("stack", "stack+err", "stack+ctberr") else
                              standardize(block(b, dtr.id), block(b, dte.id)) for b in blocks]
                     Xtr = np.hstack([a for a, _ in parts])
                     Xte = np.hstack([b for _, b in parts])

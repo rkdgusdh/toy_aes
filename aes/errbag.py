@@ -57,7 +57,7 @@ def ridge_stack(X, dfs, t, prefix, out, alpha=3.0):
 
 def main():
     """kiwi: Kiwi 띄어쓰기 교정 기준 오류 토큰 (err_), lm: 양방향 언어 모델 기준 (lerr_, aes.lm_bi가 만든 것),
-    both: 둘을 합친 주머니 (berr_). 앞 둘이 서로 다른 오류를 잡는지 비교한다."""
+    both: 둘을 합친 주머니 (berr_), typo: 맞춤법 오타 교정 (typo_), tberr: 셋 다 (tberr_). 앞 둘이 서로 다른 오류를 잡는지 비교한다."""
     from pathlib import Path
     dfs = {s: pd.read_json(f"data/{s}.jsonl", lines=True) for s in ["train", "val", "test"]}
     docs = {}
@@ -74,6 +74,16 @@ def main():
         sources["lerr"] = lm
         sources["berr"] = {s: [a + " " + " ".join("L" + w for w in b.split()) for a, b in zip(docs[s], lm[s])]
                            for s in dfs}
+    if all(Path(f"cache/typodocs_{s}.pkl").exists() for s in dfs) and "berr" in sources:
+        # 맞춤법 오류(aes/typobag.py)까지 합친 주머니
+        ty = {s: pd.read_pickle(f"cache/typodocs_{s}.pkl") for s in dfs}
+        sources["typo"] = ty
+        sources["tberr"] = {s: [a + " " + b for a, b in zip(sources["berr"][s], ty[s])] for s in dfs}
+    if all(Path(f"cache/errctxdocs_{s}.pkl").exists() for s in dfs) and "tberr" in sources:
+        # 오류 틈의 문법적 문맥(aes/errctx.py)까지 합친 주머니
+        cx = {s: pd.read_pickle(f"cache/errctxdocs_{s}.pkl") for s in dfs}
+        sources["cberr"] = {s: [a + " " + b for a, b in zip(sources["berr"][s], cx[s])] for s in dfs}
+        sources["ctberr"] = {s: [a + " " + b for a, b in zip(sources["tberr"][s], cx[s])] for s in dfs}
     out = {s: pd.DataFrame({"id": dfs[s].id, "err_n": [len(d.split()) // 4 for d in docs[s]]}) for s in dfs}
     for prefix, d in sources.items():
         vec = TfidfVectorizer(token_pattern=r"\S+", lowercase=False, min_df=2, sublinear_tf=True)

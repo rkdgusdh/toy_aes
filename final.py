@@ -17,8 +17,8 @@
     python -m aes.lm_bi && python -m aes.errbag   # 오류 종류 주머니 (lm_bi가 양방향 오류 토큰도 저장)
     python train_mlp.py --input feats+lm+rev+bi+w2v+tfidf+stack+berr+rel --separate --loss ce --seeds 5
     python train_mlp.py --input feats+lm+w2v+stackg+errg --separate --seeds 5
-    python final.py          # v5 -> runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
-    python final.py --v4     # 이전 버전 (runs/final_v4_<분할>.csv), --v1, --v2도 같음
+    python final.py          # v6 -> runs/final_<분할>.csv, runs/tfidf_cut_<분할>.csv
+    python final.py --v5     # 이전 버전 (runs/final_v5_<분할>.csv), --v1, --v2도 같음
 """
 import json
 
@@ -65,8 +65,13 @@ VERSIONS = {
     "v5": ({"expression_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+berr+rel_sep_ce",
             "content_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+berr+rel+c2_sep_ce"},
            {t: "mlp_feats+lm+w2v+stackg+errg_sep" for t in TRAITS}),
+    # v6: 어법의 오류 주머니 개선 (+맞춤법 오타 교정 토큰, +오류 틈 앞뒤 품사 문맥). 구체성은 v5 그대로
+    "v6": ({"expression_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+ctberr+rel+c2_sep_ce",
+            "content_2": "mlp_feats+lm+rev+bi+w2v+tfidf+stack+berr+rel+c2_sep_ce"},
+           {"expression_2": "mlp_feats+lm+w2v+stackg+ctberrg_sep",
+            "content_2": "mlp_feats+lm+w2v+stackg+errg_sep"}),
 }
-LATEST = "v5"
+LATEST = "v6"
 
 
 def main():
