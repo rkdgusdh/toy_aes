@@ -490,3 +490,15 @@ SVD 300차원으로 줄인 TF-IDF는 드문 n-gram(오탈자 형태 등)을 버�
 | 구체성 v9 (= v8) | 0.462 [0.439, 0.484] | 0.476 | 0.309 |
 
 - v8 대비 어법 all +0.010 [0.002, 0.017], seen +0.011 [0.003, 0.019]
+
+## 14. 논문에서 가져온 방법 (채택 안 함, test 안 봄)
+
+논문을 찾아보고, 사전학습 신경망 없이(NumPy·sklearn만) 옮길 수 있는 방법 세 가지를 v9 설정에 붙여 봤다. 모두 val·unseen CV에서 이득이 없어 final.py는 v9 그대로다.
+
+| 방법 | 근거 논문 | 구현 | 결과 |
+|---|---|---|---|
+| MSE + 배치 내 순위 손실 | Yang et al. 2020 (Findings of EMNLP, R2BERT) | `aes/nn.py` `MSERank`, `train_mlp.py --loss rank` | 어법 seed 0 val 0.732 (기존 CE 0.753), 중단 |
+| 순서형 다중 이진 손실 | Niu et al. 2016 (OR-CNN), 채점자 점수 분포로 P(점수>k) | `aes/nn.py` `OrdinalBCE`, `--loss ord` | seen val 어법 0.757→0.755, 구체성 0.382→0.388 (seed별 차이 안) |
+| 지시문 무관 품사 n-gram 주머니 | Ridley et al. 2021 (AAAI), PMAES 2023, ProTACT 2023 | `aes/posbag.py` (내용어는 품사만, 기능어는 형태까지, 1~4-gram Ridge 교차 예측) | unseen CV 어법 0.651→0.644, 구체성 0.210→0.197 (`runs/prompt_cv_pos.csv`), seen val 어법 0.757→0.757 |
+
+읽을 점: 품사 주머니만으로도 어법과 상관 0.70(val)이 나오지만, 이미 들어 있는 오류 주머니·CNN과 겹쳐 더해지는 정보가 없다. 문법 인식 AES(2025, GEC로 고친 글과 원문을 함께 인코딩)는 한국어 GEC 신경망이 필요해 조건상 못 쓰고, Kiwi 오타·띄어쓰기 교정 주머니(§11~13)가 그 가벼운 대체다.

@@ -18,7 +18,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.preprocessing import StandardScaler
 
 from aes import features
-from aes.nn import MLP, MSELoss, Adam, SoftmaxCE, softmax
+from aes.nn import MLP, MSELoss, Adam, SoftmaxCE, OrdinalBCE, MSERank, softmax
 from evaluate import TRAITS, score, score_subsets, table
 
 
@@ -61,6 +61,10 @@ def build_inputs(kind, dfs, feats):
         blocks.append({s: pd.read_pickle(f"cache/ecnnch_feats_{s}.pkl") for s in dfs})
     if "cg" in kind.split("+"):  # 대조 n-gram 맞춤법 특징 (음절 3-gram, 어절)
         blocks.append({s: pd.read_pickle(f"cache/cg_feats_{s}.pkl") for s in dfs})
+    if "posg" in kind.split("+"):  # 품사 n-gram 주머니, 지시문 단위 교차 예측
+        blocks.append({s: pd.read_pickle(f"cache/pos_feats_{s}.pkl").filter(regex="^(id|posg_)") for s in dfs})
+    elif "pos" in kind.split("+"):  # 품사 n-gram 주머니 (지시문 무관 특징)
+        blocks.append({s: pd.read_pickle(f"cache/pos_feats_{s}.pkl").filter(regex="^(id|pos_)") for s in dfs})
     if "sent" in kind.split("+"):
         blocks.append({s: pd.read_pickle(f"cache/sent_feats_{s}.pkl") for s in dfs})
     if "meta" in kind.split("+"):
@@ -105,8 +109,15 @@ def soft_labels(df, t):
     return Y
 
 
+def ord_labels(df, t):
+    """P(score > k), k=1..4 (N, 4). 채점자 점수 분포에서."""
+    return soft_labels(df, t)[:, ::-1].cumsum(1)[:, ::-1][:, 1:]
+
+
 def to_score(model, X, ce):
     out = model.predict(X)
+    if ce == "ord":
+        return 1 + (1 / (1 + np.exp(-np.clip(out, -30, 30)))).sum(1, keepdims=True)
     return softmax(out) @ CLASSES[:, None] if ce else out
 
 
@@ -117,8 +128,14 @@ def val_qwk(gold, pred, traits):
 
 
 def fit(X, Y, Xv, gold_v, traits, args, seed):
-    ce = args.loss == "ce"
-    if ce:
+    ce = {"ce": True, "ord": "ord"}.get(args.loss, False)
+    if ce == "ord":
+        model = MLP(X.shape[1], args.hidden, 4, args.dropout, seed, out_bias=np.log(Y.mean(0) / (1 - Y.mean(0)) + 1e-9))
+        loss = OrdinalBCE()
+    elif args.loss == "rank":
+        model = MLP(X.shape[1], args.hidden, len(traits), args.dropout, seed, out_bias=Y.mean(0))
+        loss = MSERank(args.rank_a)
+    elif ce:
         model = MLP(X.shape[1], args.hidden, 5, args.dropout, seed, out_bias=np.log(Y.mean(0) + 1e-3))
         loss = SoftmaxCE()
     else:
@@ -151,7 +168,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", default="feats", help="+로 이은 입력 블록: feats, lm, rev, bi, w2v, tfidf, stack, stackg, err, errg, berr, berrg, oov, oovg, rel, c2, kws, meta, sent, emlp, emlpg, spg, sctberr, cg, ecnnch, ecnn2, ecnn2g")
     ap.add_argument("--separate", action="store_true")
-    ap.add_argument("--loss", default="mse", choices=["mse", "ce"], help="ce: 채점자 점수 분포를 소프트 라벨로 쓰는 5구간 분류")
+    ap.add_argument("--loss", default="mse", choices=["mse", "ce", "ord", "rank"], help="ce: 채점자 점수 분포를 소프트 라벨로 쓰는 5구간 분류, ord: 순서형 다중 이진, rank: MSE+ListNet")
+    ap.add_argument("--rank-a", type=float, default=0.5)
     ap.add_argument("--hidden", type=int, nargs="+", default=[128, 64])
     ap.add_argument("--dropout", type=float, default=0.3)
     ap.add_argument("--lr", type=float, default=1e-3)
@@ -167,20 +185,20 @@ def main():
     dfs = {s: pd.read_json(f"data/{s}.jsonl", lines=True) for s in splits}
     feats = {s: features.load(s) for s in splits}
     X = build_inputs(args.input, dfs, feats)
-    name = f"mlp_{args.input}" + ("_sep" if args.separate else "") + ("_ce" if args.loss == "ce" else "")
-    if args.loss == "ce":
+    name = f"mlp_{args.input}" + ("_sep" if args.separate else "") + ({"ce": "_ce", "ord": "_ord", "rank": "_rank"}.get(args.loss, ""))
+    if args.loss in ("ce", "ord"):
         args.separate = True
     groups = [[t] for t in TRAITS] if args.separate else [TRAITS]
 
     preds = {s: np.zeros((len(dfs[s]), len(TRAITS))) for s in splits}
     for traits in groups:
         cols = [TRAITS.index(t) for t in traits]
-        Y = soft_labels(dfs["train"], traits[0]) if args.loss == "ce" else dfs["train"][traits].to_numpy(float)
+        Y = soft_labels(dfs["train"], traits[0]) if args.loss == "ce" else ord_labels(dfs["train"], traits[0]) if args.loss == "ord" else dfs["train"][traits].to_numpy(float)
         for seed in range(args.seeds):
             model, best, ep, _ = fit(X["train"], Y, X["val"], dfs["val"], traits, args, seed)
             print(f"{'+'.join(traits)} seed {seed}: best val qwk {best:.3f} @ epoch {ep}")
             for s in splits:
-                preds[s][:, cols] += to_score(model, X[s], args.loss == "ce") / args.seeds
+                preds[s][:, cols] += to_score(model, X[s], {"ce": True, "ord": "ord"}.get(args.loss, False)) / args.seeds
 
     args.out.mkdir(exist_ok=True)
     for s in splits:

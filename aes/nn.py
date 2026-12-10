@@ -148,3 +148,50 @@ def softmax(y):
     s = y - y.max(axis=1, keepdims=True)
     p = np.exp(s)
     return p / p.sum(axis=1, keepdims=True)
+
+
+class OrdinalBCE:
+    """순서형 다중 이진 손실 (Niu et al. 2016, OR-CNN 방식).
+    출력 4개 = 'score > k' (k=1..4)의 로짓. 정답은 채점자 점수 분포로 만든 P(score > k).
+    예측 점수 = 1 + Σ sigmoid(로짓)."""
+
+    def __init__(self):
+        self.params, self.grads = [], []
+
+    def forward(self, y, t):
+        p = 1 / (1 + np.exp(-np.clip(y, -30, 30)))
+        self.p, self.t = p, t
+        return float(-np.mean(np.sum(t * np.log(p + 1e-12) + (1 - t) * np.log(1 - p + 1e-12), axis=1)))
+
+    def backward(self, dout=1.0):
+        return dout * (self.p - self.t) / self.t.shape[0]
+
+
+class MSERank:
+    """회귀 + 배치 내 순위 손실 (Yang et al. 2020, Findings of EMNLP: R2BERT).
+    순위 손실은 ListNet top-1: 배치 안에서 softmax(예측)와 softmax(정답)의 교차 엔트로피.
+    loss = a * MSE + (1 - a) * ListNet, 열(특성)마다 따로."""
+
+    def __init__(self, a=0.5, temp=1.0):
+        self.params, self.grads = [], []
+        self.a, self.temp = a, temp
+
+    def forward(self, y, t):
+        self.diff = y - t
+        ps, pt = softmax_cols(y / self.temp), softmax_cols(t / self.temp)
+        self.ps, self.pt = ps, pt
+        mse = np.mean(self.diff ** 2)
+        rank = -np.mean(np.sum(pt * np.log(ps + 1e-12), axis=0))
+        return float(self.a * mse + (1 - self.a) * rank)
+
+    def backward(self, dout=1.0):
+        n, k = self.diff.shape
+        g_mse = 2 * self.diff / (n * k)
+        g_rank = (self.ps - self.pt) / (k * self.temp)
+        return dout * (self.a * g_mse + (1 - self.a) * g_rank)
+
+
+def softmax_cols(y):
+    s = y - y.max(axis=0, keepdims=True)
+    p = np.exp(s)
+    return p / p.sum(axis=0, keepdims=True)
