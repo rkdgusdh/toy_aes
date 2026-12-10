@@ -185,6 +185,7 @@ def main():
     ap.add_argument("--patience", type=int, default=8)
     ap.add_argument("--seeds", type=int, default=3)
     ap.add_argument("--out", type=Path, default=Path("runs"))
+    ap.add_argument("--history", type=Path, help="에폭별 (학습 손실, val qwk) 기록을 저장할 CSV (학습 곡선용)")
     args = ap.parse_args()
 
     splits = ["train", "val", "test"]
@@ -197,16 +198,20 @@ def main():
     groups = [[t] for t in TRAITS] if args.separate else [TRAITS]
 
     preds = {s: np.zeros((len(dfs[s]), len(TRAITS))) for s in splits}
+    hist_rows = []
     for traits in groups:
         cols = [TRAITS.index(t) for t in traits]
         Y = soft_labels(dfs["train"], traits[0]) if args.loss == "ce" else ord_labels(dfs["train"], traits[0]) if args.loss == "ord" else dfs["train"][traits].to_numpy(float)
         for seed in range(args.seeds):
-            model, best, ep, _ = fit(X["train"], Y, X["val"], dfs["val"], traits, args, seed)
+            model, best, ep, hist = fit(X["train"], Y, X["val"], dfs["val"], traits, args, seed)
+            hist_rows += [{"trait": "+".join(traits), "seed": seed, "epoch": e, "train_loss": l, "val_qwk": q} for e, l, q in hist]
             print(f"{'+'.join(traits)} seed {seed}: best val qwk {best:.3f} @ epoch {ep}")
             for s in splits:
                 preds[s][:, cols] += to_score(model, X[s], {"ce": True, "ord": "ord"}.get(args.loss, False)) / args.seeds
 
     args.out.mkdir(exist_ok=True)
+    if args.history:
+        pd.DataFrame(hist_rows).to_csv(args.history, index=False)
     for s in splits:
         p = pd.DataFrame({"id": dfs[s].id, **{t: np.clip(preds[s][:, i], 1, 5) for i, t in enumerate(TRAITS)}})
         p.to_csv(args.out / f"{name}_{s}.csv", index=False)
