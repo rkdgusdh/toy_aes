@@ -35,6 +35,8 @@ def block(name, ids):
         return pd.read_pickle("cache/ecnnch_s2_feats_train.pkl").set_index("id").loc[ids][["ecnnchg"]].to_numpy(float)
     if name == "posg":  # 품사 n-gram 주머니의 지시문 단위 교차 예측 (ecnn2g와 같은 GroupKFold(5))
         return pd.read_pickle("cache/pos_feats_train.pkl").set_index("id").loc[ids].filter(like="posg_").to_numpy(float)
+    if name == "hsg":  # hunspell-ko (주머니는 지시문 단위 GroupKFold(5) 교차 예측)
+        return pd.read_pickle("cache/hs_feats_train.pkl").set_index("id").loc[ids].drop(columns=["hsb_expression_2", "hsb_content_2"]).to_numpy(float)
     if name == "ged":  # 합성 오류 탐지기 (점수를 안 쓰고 2겹 교차라 누수 없음)
         return pd.read_pickle("cache/ged_feats_train.pkl").set_index("id").loc[ids].to_numpy(float)
     if name == "meta":
@@ -111,10 +113,13 @@ CONFIGS = {
     "MLP: 손 특징+LM+word2vec+스태킹+개선 오류주머니+n-gram 띄어쓰기+대조 맞춤법": ("mlp", ["feats", "lm", "w2v", "stack+ctberr", "spg", "cg"]),
     "MLP: 위 + 오류 위치 CNN": ("mlp", ["feats", "lm", "w2v", "stack+ctberr", "spg", "cg", "ecnn2g"]),
     "MLP: 위 + 오류 위치 CNN + 합성 오류 탐지기": ("mlp", ["feats", "lm", "w2v", "stack+ctberr", "spg", "cg", "ecnn2g", "ged"]),
+    "MLP: 위 + 오류 위치 CNN + 맞춤법 검사기": ("mlp", ["feats", "lm", "w2v", "stack+ctberr", "spg", "cg", "ecnn2g", "hsg"]),
     "MLP: 위 + 오류 위치 CNN + 품사 n-gram": ("mlp", ["feats", "lm", "w2v", "stack+ctberr", "spg", "cg", "ecnn2g", "posg"]),
 }
 if "--save-preds" in sys.argv:  # 기준 설정 하나만 돌리고 평가 겹 예측을 저장 (사후 보정 분석용)
     CONFIGS = {k: v for k, v in CONFIGS.items() if k.endswith("오류주머니")}
+elif "--hs" in sys.argv:
+    CONFIGS = {k: v for k, v in CONFIGS.items() if k.endswith("CNN") or "검사기" in k}
 elif "--ged" in sys.argv:
     CONFIGS = {k: v for k, v in CONFIGS.items() if k.endswith("CNN") or "합성" in k}
 elif "--pos" in sys.argv:
