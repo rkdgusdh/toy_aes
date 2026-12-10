@@ -5,3 +5,4 @@ __pycache__/
 down/
 .DS_Store
 cache/
+docs/report/   # 보고서 초안 (AI Hub 글 인용이 있어 공개 저장소에 올리지 않음, Overleaf에서 관리)
