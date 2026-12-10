@@ -65,6 +65,8 @@ def build_inputs(kind, dfs, feats):
         blocks.append({s: pd.read_pickle(f"cache/pos_feats_{s}.pkl").filter(regex="^(id|posg_)") for s in dfs})
     elif "pos" in kind.split("+"):  # 품사 n-gram 주머니 (지시문 무관 특징)
         blocks.append({s: pd.read_pickle(f"cache/pos_feats_{s}.pkl").filter(regex="^(id|pos_)") for s in dfs})
+    if "ged" in kind.split("+"):  # 합성 오류 주입으로 학습한 오류 탐지기의 탐지 수 (aes/synged.py)
+        blocks.append({s: pd.read_pickle(f"cache/ged_feats_{s}.pkl") for s in dfs})
     if "sent" in kind.split("+"):
         blocks.append({s: pd.read_pickle(f"cache/sent_feats_{s}.pkl") for s in dfs})
     if "meta" in kind.split("+"):
